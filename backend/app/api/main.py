@@ -6,6 +6,7 @@ Endpoints:
   POST /api/chat                    respuesta en streaming (Server-Sent Events)
   GET  /api/articles/{article_id}   artículo completo (al hacer clic en una cita)
   GET  /api/eval/reports            resultados del ablation (página de evaluación)
+  GET  /*                           el frontend estático (un solo servicio en Cloud Run)
 
 Protecciones para una demo pública: rate limit por IP y tope de gasto diario.
 """
@@ -24,6 +25,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.core.config import PRESETS, PipelineFlags, get_settings
@@ -31,7 +33,9 @@ from app.llm.vertex import track_request
 from app.pipeline.rag import answer_events
 from app.retrieval.hybrid import fetch_articles
 
-REPORTS_DIR = Path(__file__).resolve().parents[3] / "eval" / "reports"
+ROOT = Path(__file__).resolve().parents[3]  # raíz del repo (en el contenedor: /app)
+REPORTS_DIR = ROOT / "eval" / "reports"
+STATIC_DIR = ROOT / "frontend" / "out"  # build estático de Next.js
 
 app = FastAPI(title="rag-normativa", version="0.1.0")
 _settings = get_settings()
@@ -167,3 +171,9 @@ def eval_reports() -> dict:
         if f.exists():
             out[name] = json.loads(f.read_text(encoding="utf-8"))
     return {"order": [n for n in order if n in out], "reports": out}
+
+
+# El frontend (Next.js exportado) se sirve desde el mismo servicio: misma URL, sin CORS.
+# Se monta al final para que las rutas /api/* tengan prioridad.
+if STATIC_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="frontend")

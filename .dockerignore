@@ -1,0 +1,22 @@
+# Solo entra al contexto de build lo que el Dockerfile copia.
+**/.git
+**/node_modules
+**/.next
+**/out
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.env
+**/.env.*
+!**/.env.example
+_aprendizaje/
+# Archivos/carpetas ocultos locales y documentos sueltos de la raíz
+.*
+!.gcloudignore
+/*.md
+data/
+eval/runs/
+eval/golden_set.jsonl
+infra/

@@ -1,0 +1,24 @@
+# Lo que NO se sube a Cloud Build (gcloud no lee .git/info/exclude).
+.gcloudignore
+.git/
+.gitignore
+**/node_modules/
+**/.next/
+**/out/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+**/.mypy_cache/
+**/.env
+**/.env.*
+!**/.env.example
+_aprendizaje/
+# Archivos/carpetas ocultos locales y documentos sueltos de la raíz
+.*
+!.gcloudignore
+/*.md
+data/
+eval/runs/
+eval/golden_set.jsonl
+infra/

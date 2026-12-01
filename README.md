@@ -3,7 +3,10 @@
 Asistente RAG sobre normativa peruana laboral y tributaria para pymes, construido para medir
 —con evaluación y ablation— cuánto aporta cada técnica avanzada de RAG.
 
-> 🚧 En construcción: backend y evaluación listos; frontend y despliegue en curso.
+**Demo en vivo:** https://rag-normativa-255557754065.us-central1.run.app
+
+![CI](https://github.com/Art1217/rag-normativa/actions/workflows/ci.yml/badge.svg)
+![Deploy](https://github.com/Art1217/rag-normativa/actions/workflows/deploy.yml/badge.svg)
 
 ## Resultados del ablation
 
@@ -58,7 +61,8 @@ evaluaciones): **≈ $5 USD**.
 - **Embeddings y reranking:** `gemini-embedding-001` (768 dims, MRL) + Vertex AI Ranking API
 - **Vector DB:** Qdrant Cloud, plan gratis. Named vectors `dense`, `bm25`, `dense_ctx` y `bm25_ctx`, más una colección de artículos completos.
 - **Backend:** Python 3.12 (uv). El pipeline es Python explícito con feature flags; no hace falta framework de orquestación para un flujo lineal con un reintento.
-- **Frontend:** Next.js + TypeScript (en curso)
+- **Frontend:** Next.js 16 + TypeScript + Tailwind, exportado estático y servido por la misma API
+- **Infra:** un solo servicio en Cloud Run (escala a cero), Secret Manager, Artifact Registry y deploy desde GitHub Actions con Workload Identity Federation (sin llaves JSON). Setup reproducible en `infra/setup.sh`
 - **Evaluación:** golden set propio + métricas de retrieval + LLM-as-judge (correctness, faithfulness, abstención)
 
 ## Técnicas (cada una activable por flag)

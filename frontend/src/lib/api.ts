@@ -1,6 +1,10 @@
 // Cliente de la API del backend (FastAPI en Cloud Run).
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8077";
+// En producción el frontend lo sirve la misma API (mismo dominio) → rutas relativas.
+// En desarrollo, `next dev` corre aparte y apunta a la API local.
+export const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ??
+  (process.env.NODE_ENV === "development" ? "http://localhost:8077" : "");
 
 export type PresetName = "rapido" | "seguro" | "baseline";
 

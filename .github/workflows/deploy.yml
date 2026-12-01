@@ -1,0 +1,59 @@
+name: Deploy (Cloud Run)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - backend/**
+      - frontend/**
+      - eval/reports/**
+      - Dockerfile
+      - .github/workflows/deploy.yml
+  workflow_dispatch:
+
+# Un solo deploy a la vez; si llega otro push, se cancela el anterior.
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+env:
+  PROJECT_ID: rag-normativa-2911
+  REGION: us-central1
+  SERVICE: rag-normativa
+  IMAGE: us-central1-docker.pkg.dev/rag-normativa-2911/rag/app
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # token OIDC para Workload Identity Federation (sin llaves JSON)
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/255557754065/locations/global/workloadIdentityPools/github/providers/github-oidc
+          service_account: rag-deployer@rag-normativa-2911.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build & push
+        run: |
+          gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+          docker build -t ${IMAGE}:${GITHUB_SHA} -t ${IMAGE}:latest .
+          docker push --all-tags ${IMAGE}
+
+      - name: Deploy
+        run: |
+          gcloud run deploy ${SERVICE} \
+            --image ${IMAGE}:${GITHUB_SHA} \
+            --region ${REGION} \
+            --quiet
+
+      - name: Smoke test
+        run: |
+          URL=$(gcloud run services describe ${SERVICE} --region ${REGION} --format='value(status.url)')
+          curl -fsS "${URL}/api/health"
+          curl -fsS -o /dev/null "${URL}/"
