@@ -1,0 +1,26 @@
+{
+  "n": 79,
+  "hit@1": 0.619,
+  "hit@5": 0.873,
+  "recall@5": 0.8413,
+  "recall@10": 0.8889,
+  "mrr": 0.7308,
+  "ndcg@10": 0.7495,
+  "recall@5_multi_hop": 0.875,
+  "correctness": 4.6333,
+  "faithfulness": 0.9819,
+  "false_abstention_rate": 0.0476,
+  "abstention_accuracy_unanswerable": 0.875,
+  "latency_p50_s": 2.09,
+  "cost_usd": 0.1274,
+  "cost_per_query_usd": 0.00161,
+  "flags": {
+    "hybrid_search": true,
+    "contextual_chunks": false,
+    "rerank": false,
+    "query_rewrite": false,
+    "crag": false,
+    "verifier": false,
+    "small_to_big": false
+  }
+}

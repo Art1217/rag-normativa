@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import threading
 from dataclasses import dataclass, field
-from functools import lru_cache
 
 from google import genai
 from google.genai import errors, types
@@ -67,9 +66,22 @@ _retry = retry(
 )
 
 
-@lru_cache
+_clients: dict[str, genai.Client] = {}
+_clients_lock = threading.Lock()
+
+
 def _client(location: str) -> genai.Client:
-    return genai.Client(vertexai=True, project=get_settings().gcp_project, location=location)
+    """Un cliente por región, creado una sola vez aunque lo pidan varios hilos a la vez.
+
+    (Con @lru_cache dos hilos podían crear clientes distintos; el que quedaba fuera del caché
+    era recolectado por Python y cerraba su conexión HTTP en medio de una petición.)
+    """
+    with _clients_lock:
+        if location not in _clients:
+            _clients[location] = genai.Client(
+                vertexai=True, project=get_settings().gcp_project, location=location
+            )
+        return _clients[location]
 
 
 @_retry

@@ -67,4 +67,6 @@ def search(
             limit=top_k,
             with_payload=True,
         )
-    return [Hit(chunk_id=p.payload["chunk_id"], score=p.score, payload=p.payload) for p in resp.points]
+    return [
+        Hit(chunk_id=p.payload["chunk_id"], score=p.score, payload=p.payload) for p in resp.points
+    ]

@@ -1,0 +1,145 @@
+"""Corre el pipeline sobre el golden set con una configuración de flags y agrega métricas.
+
+Uso:
+    uv run python -m app.evaluation.runner testset            # genera eval/golden_set.jsonl
+    uv run python -m app.evaluation.runner run baseline hybrid # evalúa configuraciones
+    uv run python -m app.evaluation.runner run baseline --retrieval-only
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from statistics import mean
+
+from app.core.config import PipelineFlags
+from app.evaluation.metrics import is_abstention, judge, retrieval_metrics
+from app.evaluation.testset import GoldItem, build_testset
+from app.llm.vertex import tracker
+
+ROOT = Path(__file__).resolve().parents[3]
+EVAL = ROOT / "eval"
+GOLDEN = EVAL / "golden_set.jsonl"
+
+# Configuraciones del ablation: cada una agrega una técnica sobre la anterior.
+CONFIGS: dict[str, PipelineFlags] = {
+    "baseline": PipelineFlags(),
+    "hybrid": PipelineFlags(hybrid_search=True),
+}
+WORKERS = 4
+
+
+def load_golden() -> list[GoldItem]:
+    return [
+        GoldItem.model_validate_json(ln)
+        for ln in GOLDEN.read_text(encoding="utf-8").splitlines()
+        if ln
+    ]
+
+
+def _eval_item(item: GoldItem, flags: PipelineFlags, retrieval_only: bool) -> dict:
+    from app.pipeline.rag import answer
+    from app.retrieval.hybrid import search
+
+    row: dict = {"id": item.id, "type": item.type, "question": item.question}
+    t0 = time.perf_counter()
+    if retrieval_only:
+        hits = search(item.question, flags)
+        res = None
+    else:
+        res = answer(item.question, flags)
+        hits = res.hits
+    row["latency_s"] = time.perf_counter() - t0
+    row["retrieved"] = [h.parent_id for h in hits[:10]]
+
+    if item.gold_parent_ids:
+        row.update(retrieval_metrics([h.parent_id for h in hits], item.gold_parent_ids))
+    if res is not None:
+        row["answer"] = res.answer
+        row["abstained"] = is_abstention(res.answer)
+        if item.type != "unanswerable" and not row["abstained"]:
+            row.update(judge(item.question, item.reference_answer, res.answer, res.contexts))
+    return row
+
+
+def _summarize(rows: list[dict]) -> dict:
+    def avg(key: str, subset: list[dict]) -> float | None:
+        vals = [r[key] for r in subset if key in r]
+        return round(mean(vals), 4) if vals else None
+
+    answerable = [r for r in rows if r["type"] != "unanswerable"]
+    unans = [r for r in rows if r["type"] == "unanswerable"]
+    summary: dict = {"n": len(rows)}
+    for key in ("hit@1", "hit@5", "recall@5", "recall@10", "mrr", "ndcg@10"):
+        summary[key] = avg(key, answerable)
+    summary["recall@5_multi_hop"] = avg("recall@5", [r for r in rows if r["type"] == "multi_hop"])
+    if any("answer" in r for r in rows):
+        summary["correctness"] = avg("correctness", answerable)
+        summary["faithfulness"] = avg("faithfulness", answerable)
+        summary["false_abstention_rate"] = avg("abstained", answerable)
+        summary["abstention_accuracy_unanswerable"] = avg("abstained", unans)
+    summary["latency_p50_s"] = round(sorted(r["latency_s"] for r in rows)[len(rows) // 2], 2)
+    return summary
+
+
+def run_config(name: str, retrieval_only: bool) -> dict:
+    flags = CONFIGS[name]
+    items = load_golden()
+    # Inicializa clientes compartidos en el hilo principal (evita carreras en lru_cache).
+    from app.ingestion.indexer import bm25, qdrant
+
+    qdrant()
+    bm25()
+    cost_before = tracker.cost()
+    with ThreadPoolExecutor(WORKERS) as pool:
+        rows = list(pool.map(lambda it: _eval_item(it, flags, retrieval_only), items))
+    summary = _summarize(rows)
+    summary["cost_usd"] = round(tracker.cost() - cost_before, 4)
+    summary["cost_per_query_usd"] = round(summary["cost_usd"] / len(rows), 5)
+    summary["flags"] = flags.model_dump()
+    suffix = "_retrieval" if retrieval_only else ""
+    (EVAL / "runs").mkdir(parents=True, exist_ok=True)
+    (EVAL / "reports").mkdir(parents=True, exist_ok=True)
+    (EVAL / "runs" / f"{name}{suffix}.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8"
+    )
+    (EVAL / "reports" / f"{name}{suffix}.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return summary
+
+
+def print_table(results: dict[str, dict]) -> None:
+    keys = [k for k in next(iter(results.values())) if k not in ("flags", "n")]
+    print(f"\n{'métrica':36}" + "".join(f"{n:>14}" for n in results))
+    for k in keys:
+        vals = [results[n].get(k) for n in results]
+        print(f"{k:36}" + "".join(f"{'-' if v is None else v:>14}" for v in vals))
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="evaluation")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("testset")
+    p_run = sub.add_parser("run")
+    p_run.add_argument("configs", nargs="+", choices=list(CONFIGS))
+    p_run.add_argument("--retrieval-only", action="store_true")
+    args = p.parse_args()
+
+    if args.cmd == "testset":
+        items = build_testset(ROOT / "data" / "parsed", GOLDEN)
+        by_type: dict[str, int] = {}
+        for i in items:
+            by_type[i.type] = by_type.get(i.type, 0) + 1
+        print(f"\n{len(items)} preguntas → {GOLDEN}  {by_type}")
+    else:
+        results = {name: run_config(name, args.retrieval_only) for name in args.configs}
+        print_table(results)
+    print(tracker.report())
+
+
+if __name__ == "__main__":
+    main()
