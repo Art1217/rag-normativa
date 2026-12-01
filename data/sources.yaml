@@ -1,0 +1,61 @@
+# Corpus: normativa laboral y tributaria para pymes (Perú).
+# Fuentes oficiales con texto digital. Las de El Peruano son "Normas Legales Actualizadas"
+# (texto consolidado con modificatorias). Los PDFs se guardan en GCS, no en git.
+#
+# Campos:
+#   id         identificador estable (se usa en IDs de chunks y citas)
+#   titulo     nombre legible para la UI y las citas
+#   tipo       constitucion | ley | tuo | reglamento | compendio
+#   materia    laboral | tributario | empresarial | datos | general
+#   url        descarga directa del PDF
+
+bucket_prefix: raw/
+
+sources:
+  - id: constitucion
+    titulo: Constitución Política del Perú (1993)
+    tipo: constitucion
+    materia: general
+    url: https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=1
+
+  - id: codigo_tributario
+    titulo: TUO del Código Tributario (D.S. N° 133-2013-EF)
+    tipo: tuo
+    materia: tributario
+    url: https://www.sunat.gob.pe/legislacion/codigo/textoCompleto-TUO-CT.pdf
+
+  - id: tuo_mype
+    titulo: TUO de la Ley de Impulso al Desarrollo Productivo y al Crecimiento Empresarial (D.S. N° 013-2013-PRODUCE)
+    tipo: tuo
+    materia: empresarial
+    url: https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=76
+
+  - id: ley_29783_sst
+    titulo: Ley N° 29783, Ley de Seguridad y Salud en el Trabajo, y su Reglamento
+    tipo: compendio
+    materia: laboral
+    url: https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=38
+
+  - id: inspeccion_trabajo
+    titulo: Ley N° 28806, Ley General de Inspección del Trabajo, y su Reglamento
+    tipo: compendio
+    materia: laboral
+    url: https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=47
+
+  - id: hostigamiento_sexual
+    titulo: Ley N° 27942, Ley de Prevención y Sanción del Hostigamiento Sexual, y su Reglamento
+    tipo: compendio
+    materia: laboral
+    url: https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=79
+
+  - id: teletrabajo
+    titulo: Ley N° 31572, Ley del Teletrabajo, y su Reglamento
+    tipo: compendio
+    materia: laboral
+    url: https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=90007
+
+  - id: datos_personales
+    titulo: Ley N° 29733, Ley de Protección de Datos Personales, y su Reglamento
+    tipo: compendio
+    materia: datos
+    url: https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=23
