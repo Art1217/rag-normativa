@@ -21,7 +21,7 @@ import math
 from pydantic import BaseModel, Field
 
 from app.generation.prompts import NOT_FOUND
-from app.llm.vertex import generate
+from app.llm.vertex import generate_json
 
 
 def base_id(parent_id: str) -> str:
@@ -98,13 +98,12 @@ def judge(question: str, reference: str, answer: str, contexts: list[str]) -> di
     from app.core.config import get_settings
 
     frags = "\n\n".join(f"[{i}] {c}" for i, c in enumerate(contexts, start=1))
-    raw = generate(
+    j = generate_json(
         JUDGE_PROMPT.format(question=question, reference=reference, answer=answer, fragments=frags),
+        _Judgement,
         model=get_settings().llm_model,
-        response_schema=_Judgement,
-        max_output_tokens=512,
+        max_output_tokens=600,
     )
-    j = _Judgement.model_validate_json(raw)
     faith = j.claims_supported / j.claims_total if j.claims_total else 1.0
     return {
         "correctness": float(j.correctness),

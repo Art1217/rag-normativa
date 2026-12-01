@@ -82,9 +82,21 @@ def _eval_item(item: GoldItem, flags: PipelineFlags, retrieval_only: bool) -> di
     if res is not None:
         row["answer"] = res.answer
         row["abstained"] = is_abstention(res.answer)
+        if "verifier" in res.trace:
+            row["confidence"] = res.confidence
+            row["revised"] = float(res.trace["verifier"]["revised"])
+        if "crag_retry_query" in res.trace:
+            row["crag_retry"] = True
         if item.type != "unanswerable" and not row["abstained"]:
             row.update(judge(item.question, item.reference_answer, res.answer, res.contexts))
     return row
+
+
+def _safe_eval_item(item: GoldItem, flags: PipelineFlags, retrieval_only: bool) -> dict:
+    try:
+        return _eval_item(item, flags, retrieval_only)
+    except Exception as e:  # una pregunta con error no debe tumbar toda la corrida
+        return {"id": item.id, "type": item.type, "error": f"{type(e).__name__}: {e}"}
 
 
 def _summarize(rows: list[dict]) -> dict:
@@ -95,6 +107,8 @@ def _summarize(rows: list[dict]) -> dict:
     answerable = [r for r in rows if r["type"] != "unanswerable"]
     unans = [r for r in rows if r["type"] == "unanswerable"]
     summary: dict = {"n": len(rows)}
+    if any("confidence" in r for r in rows):
+        summary["verifier_revised_rate"] = avg("revised", answerable)
     for key in ("hit@1", "hit@5", "recall@5", "recall@10", "mrr", "ndcg@10"):
         summary[key] = avg(key, answerable)
     summary["recall@5_multi_hop"] = avg("recall@5", [r for r in rows if r["type"] == "multi_hop"])
@@ -119,7 +133,13 @@ def run_config(name: str, retrieval_only: bool) -> dict:
     bm25()
     cost_before = tracker.cost()
     with ThreadPoolExecutor(WORKERS) as pool:
-        rows = list(pool.map(lambda it: _eval_item(it, flags, retrieval_only), items))
+        rows = list(pool.map(lambda it: _safe_eval_item(it, flags, retrieval_only), items))
+    errors = [r for r in rows if "error" in r]
+    rows = [r for r in rows if "error" not in r]
+    if errors:
+        print(
+            f"  ⚠ {name}: {len(errors)} preguntas con error (excluidas): {errors[0]['error'][:120]}"
+        )
     summary = _summarize(rows)
     summary["cost_usd"] = round(tracker.cost() - cost_before, 4)
     summary["cost_per_query_usd"] = round(summary["cost_usd"] / len(rows), 5)

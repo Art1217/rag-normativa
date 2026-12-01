@@ -14,7 +14,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
-from app.llm.vertex import generate
+from app.llm.vertex import generate_json
 
 
 class _Grade(BaseModel):
@@ -57,22 +57,21 @@ def grade(question: str, blocks: list[tuple[str, str]]) -> list[bool]:
     if not blocks:
         return []
     frags = "\n\n".join(f"[{i}] {h}\n{t[:1500]}" for i, (h, t) in enumerate(blocks))
-    raw = generate(
+    grades = generate_json(
         GRADE_PROMPT.format(question=question, fragments=frags),
+        _Grades,
         model=get_settings().llm_light_model,
-        response_schema=_Grades,
-        max_output_tokens=400,
-    )
-    by_idx = {g.index: g.relevant for g in _Grades.model_validate_json(raw).grades}
+        max_output_tokens=600,
+    ).grades
+    by_idx = {g.index: g.relevant for g in grades}
     return [by_idx.get(i, False) for i in range(len(blocks))]
 
 
 def reformulate(question: str, previous: str) -> str:
-    raw = generate(
+    return generate_json(
         REFORMULATE_PROMPT.format(question=question, previous=previous),
+        _Reformulation,
         model=get_settings().llm_light_model,
-        response_schema=_Reformulation,
-        max_output_tokens=150,
+        max_output_tokens=200,
         temperature=0.3,
-    )
-    return _Reformulation.model_validate_json(raw).query
+    ).query

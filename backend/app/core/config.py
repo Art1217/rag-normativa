@@ -52,7 +52,21 @@ class Settings(BaseSettings):
     top_k_final: int = 6
     rrf_k: int = 60  # constante de la fusión RRF
 
-    flags: PipelineFlags = PipelineFlags()
+    # Preset por defecto elegido con el ablation (ver README): máxima seguridad para un dominio
+    # legal. small_to_big no aportó (los artículos ya caben en ~1.5 chunks) y se deja apagado.
+    flags: PipelineFlags = PipelineFlags(
+        contextual_chunks=True, rerank=True, query_rewrite=True, crag=True, verifier=True
+    )
+
+
+# Presets para la API/UI: "rapido" ≈ 3 s y $0.0026/consulta; "seguro" ≈ 10 s y $0.005/consulta.
+PRESETS: dict[str, PipelineFlags] = {
+    "baseline": PipelineFlags(),
+    "rapido": PipelineFlags(contextual_chunks=True, rerank=True),
+    "seguro": PipelineFlags(
+        contextual_chunks=True, rerank=True, query_rewrite=True, crag=True, verifier=True
+    ),
+}
 
 
 @lru_cache

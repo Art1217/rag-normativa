@@ -15,7 +15,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
-from app.llm.vertex import generate
+from app.llm.vertex import generate_json
 
 
 class QueryRewrite(BaseModel):
@@ -40,13 +40,12 @@ el vocabulario y la forma."""
 
 
 def rewrite_query(question: str) -> QueryRewrite:
-    raw = generate(
+    rw = generate_json(
         REWRITE_PROMPT.format(question=question),
+        QueryRewrite,
         model=get_settings().llm_light_model,
-        response_schema=QueryRewrite,
-        max_output_tokens=600,
+        max_output_tokens=800,
         temperature=0.3,
     )
-    rw = QueryRewrite.model_validate_json(raw)
     rw.queries = [q for q in rw.queries if q.strip()][:3]
     return rw

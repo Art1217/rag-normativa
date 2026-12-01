@@ -54,3 +54,4 @@ Los reportes agregados quedan en `eval/reports/*.json`; el detalle por pregunta 
 - **Juez de la misma familia que el generador.** Juez y generador son Gemini, así que hay riesgo de sesgo de auto-preferencia. Las diferencias *entre* configuraciones son más confiables que los valores absolutos.
 - **Preguntas escritas por un LLM.** Son parafraseadas a propósito, lo que favorece a la búsqueda densa. Las preguntas `lexical` compensan en parte.
 - **Tamaño del set.** Con 75 preguntas con respuesta, una diferencia de ~0.03 en `hit@k` es 2–3 preguntas y puede ser ruido.
+- **Variación entre corridas.** La transformación de query usa temperatura 0.3, así que configuraciones con el mismo retrieval varían ~0.03 entre corridas.

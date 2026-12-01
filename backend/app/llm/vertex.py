@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from google import genai
 from google.genai import errors, types
+from pydantic import BaseModel, ValidationError
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from app.core.config import get_settings
@@ -138,3 +139,29 @@ def generate(
         out_tokens = (um.candidates_token_count or 0) + (um.thoughts_token_count or 0)
         tracker.add(model, um.prompt_token_count or 0, out_tokens)
     return resp.text or ""
+
+
+def generate_json[BaseModelT: BaseModel](
+    prompt: str,
+    schema: type[BaseModelT],
+    *,
+    model: str | None = None,
+    max_output_tokens: int = 1024,
+    temperature: float = 0.0,
+) -> BaseModelT:
+    """Salida estructurada validada con Pydantic. Si el JSON llega cortado (límite de tokens) o
+    inválido, reintenta una vez con el doble de tokens."""
+    last_err: Exception | None = None
+    for budget in (max_output_tokens, max_output_tokens * 2):
+        raw = generate(
+            prompt,
+            model=model,
+            temperature=temperature,
+            max_output_tokens=budget,
+            response_schema=schema,
+        )
+        try:
+            return schema.model_validate_json(raw)
+        except ValidationError as e:
+            last_err = e
+    raise ValueError(f"JSON inválido tras reintento: {last_err}")

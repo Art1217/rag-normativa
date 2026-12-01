@@ -12,11 +12,12 @@ from dataclasses import dataclass, field
 from pydantic import BaseModel
 
 from app.core.config import get_settings
-from app.llm.vertex import generate
+from app.llm.vertex import generate, generate_json
 
 
 class _Claim(BaseModel):
     claim: str
+    evidence: str  # cita TEXTUAL de los fragmentos que la respalda ("" si no hay)
     supported: bool
 
 
@@ -65,16 +66,19 @@ RESPUESTA CORREGIDA:"""
 
 def verify(question: str, answer: str, context: str, not_found: str) -> VerifyResult:
     s = get_settings()
-    raw = generate(
-        VERIFY_PROMPT.format(answer=answer, context=context),
-        model=s.llm_light_model,
-        response_schema=_Verification,
-        max_output_tokens=800,
-    )
-    claims = _Verification.model_validate_json(raw).claims
+    try:
+        claims = generate_json(
+            VERIFY_PROMPT.format(answer=answer, context=context),
+            _Verification,
+            model=s.llm_model,  # el modelo ligero aprobaba todo: verificar exige más capacidad
+            max_output_tokens=2500,
+        ).claims
+    except ValueError:
+        # Degradación elegante: si no se pudo verificar, se entrega la respuesta sin cambios.
+        return VerifyResult(answer=answer, confidence=float("nan"))
     if not claims:
         return VerifyResult(answer=answer, confidence=1.0)
-    unsupported = [c.claim for c in claims if not c.supported]
+    unsupported = [c.claim for c in claims if not c.supported or not c.evidence.strip()]
     confidence = 1 - len(unsupported) / len(claims)
     if not unsupported:
         return VerifyResult(answer=answer, confidence=confidence)
