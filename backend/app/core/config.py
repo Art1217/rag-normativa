@@ -1,0 +1,54 @@
+"""Configuración central: credenciales, modelos y feature flags del pipeline.
+
+Cada técnica avanzada se puede activar/desactivar con un flag. Esto permite
+correr el ablation (baseline vs. +técnica) sin cambiar código.
+"""
+
+from functools import lru_cache
+
+from pydantic import BaseModel
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class PipelineFlags(BaseModel):
+    """Técnicas del pipeline RAG. El baseline es todo en False."""
+
+    hybrid_search: bool = False  # dense + BM25 con fusión RRF
+    contextual_chunks: bool = False  # usar el texto con contexto generado por chunk
+    rerank: bool = False  # Vertex AI Ranking API
+    query_rewrite: bool = False  # multi-query + HyDE
+    crag: bool = False  # grader de relevancia + reintento
+    verifier: bool = False  # verificación de fidelidad (Self-RAG)
+    small_to_big: bool = False  # expandir al artículo padre
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # GCP
+    gcp_project: str = "rag-normativa-2911"
+    gcp_location: str = "us-central1"
+    gcs_bucket: str = "rag-normativa-2911-docs"
+
+    # Modelos (Vertex AI)
+    llm_model: str = "gemini-2.5-flash"
+    llm_light_model: str = "gemini-2.5-flash-lite"
+    embedding_model: str = "gemini-embedding-001"
+    embedding_dim: int = 768
+    ranking_model: str = "semantic-ranker-default@latest"
+
+    # Qdrant
+    qdrant_url: str = ""
+    qdrant_api_key: str = ""
+    qdrant_collection: str = "normativa"
+
+    # Retrieval
+    top_k_retrieve: int = 30
+    top_k_final: int = 6
+
+    flags: PipelineFlags = PipelineFlags()
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

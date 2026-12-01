@@ -1,0 +1,46 @@
+[project]
+name = "rag-normativa"
+version = "0.1.0"
+description = "RAG avanzado sobre normativa peruana (laboral y tributaria) con Gemini en Vertex AI y Qdrant"
+readme = "../README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sse-starlette>=2.1",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "google-genai>=1.0",
+    "google-cloud-storage>=2.18",
+    "google-cloud-discoveryengine>=0.13",
+    "qdrant-client[fastembed]>=1.12",
+    "langgraph>=0.2",
+    "pymupdf>=1.24",
+    "pyyaml>=6.0",
+    "httpx>=0.27",
+    "tenacity>=9.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.7",
+    "mypy>=1.13",
+    "types-pyyaml",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
