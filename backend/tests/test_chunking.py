@@ -128,3 +128,26 @@ def test_chunk_ids_apuntan_al_padre():
     assert chunks[0].chunk_id == "test:0:1:0"
     assert chunks[0].parent_id == "test:0:1"
     assert "Artículo 1. Objeto" in chunks[0].header()
+
+
+def test_articulo_repetido_conserva_ambas_versiones():
+    ls = lines(
+        "Artículo 6°.- PRELACIÓN",
+        "Las deudas por tributos gozan del privilegio general (texto anterior).",
+        "Artículo 6°.- PRELACIÓN",
+        "(9) Las deudas por tributos gozan de privilegio general (texto vigente).",
+    )
+    arts = split_articles(ls, SRC)
+    assert [a.number for a in arts] == ["6", "6~2"]
+    assert len({a.article_id for a in arts}) == 2
+
+
+def test_articulo_partido_al_final_de_linea_no_es_articulo():
+    ls = lines(
+        "Artículo 1.- Incorporación",
+        "Incorpórase el",
+        "Artículo 23-",
+        "A, que queda redactado de la siguiente manera.",
+    )
+    arts = split_articles(ls, SRC)
+    assert len(arts) == 1

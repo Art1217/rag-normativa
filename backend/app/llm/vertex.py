@@ -1,0 +1,126 @@
+"""Cliente de Vertex AI: embeddings y LLM con reintentos y contabilidad de costo.
+
+Toda llamada a un modelo pasa por aquí, así se puede medir cuánto cuesta cada técnica
+(una columna clave de la tabla de ablation).
+"""
+
+from __future__ import annotations
+
+import threading
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+from google import genai
+from google.genai import errors, types
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
+
+from app.core.config import get_settings
+
+# USD por 1M tokens (entrada, salida). Verificar en cloud.google.com/vertex-ai/generative-ai/pricing
+PRICES: dict[str, tuple[float, float]] = {
+    "gemini-3.5-flash": (1.50, 9.00),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gemini-3.1-flash-lite": (0.25, 1.50),
+    "gemini-embedding-001": (0.15, 0.0),
+}
+
+EMBED_BATCH = 100
+
+
+@dataclass
+class CostTracker:
+    """Acumula tokens y costo por modelo (thread-safe)."""
+
+    tokens: dict[str, list[int]] = field(default_factory=dict)  # modelo → [entrada, salida]
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def add(self, model: str, tokens_in: int, tokens_out: int = 0) -> None:
+        with self._lock:
+            t = self.tokens.setdefault(model, [0, 0])
+            t[0] += tokens_in
+            t[1] += tokens_out
+
+    def cost(self) -> float:
+        total = 0.0
+        for model, (tin, tout) in self.tokens.items():
+            pin, pout = PRICES.get(model, (0.0, 0.0))
+            total += tin / 1e6 * pin + tout / 1e6 * pout
+        return total
+
+    def report(self) -> str:
+        lines = [f"  {m}: in={i:,} out={o:,}" for m, (i, o) in self.tokens.items()]
+        return "\n".join([*lines, f"  costo estimado: ${self.cost():.4f}"])
+
+
+tracker = CostTracker()
+
+
+def _is_retryable(exc: BaseException) -> bool:
+    return isinstance(exc, errors.APIError) and exc.code in (429, 500, 502, 503, 504)
+
+
+_retry = retry(
+    retry=retry_if_exception(_is_retryable),
+    wait=wait_exponential(multiplier=2, min=2, max=60),
+    stop=stop_after_attempt(6),
+    reraise=True,
+)
+
+
+@lru_cache
+def _client(location: str) -> genai.Client:
+    return genai.Client(vertexai=True, project=get_settings().gcp_project, location=location)
+
+
+@_retry
+def _embed_batch(texts: list[str], task_type: str) -> list[list[float]]:
+    s = get_settings()
+    resp = _client(s.gcp_location).models.embed_content(
+        model=s.embedding_model,
+        contents=texts,
+        config=types.EmbedContentConfig(output_dimensionality=s.embedding_dim, task_type=task_type),
+    )
+    # Aproximación: ~4 caracteres por token en español.
+    tracker.add(s.embedding_model, sum(len(t) for t in texts) // 4)
+    return [e.values for e in resp.embeddings]
+
+
+def embed_documents(texts: list[str]) -> list[list[float]]:
+    out: list[list[float]] = []
+    for i in range(0, len(texts), EMBED_BATCH):
+        out.extend(_embed_batch(texts[i : i + EMBED_BATCH], "RETRIEVAL_DOCUMENT"))
+    return out
+
+
+def embed_query(text: str) -> list[float]:
+    return _embed_batch([text], "RETRIEVAL_QUERY")[0]
+
+
+@_retry
+def generate(
+    prompt: str,
+    *,
+    model: str | None = None,
+    system: str | None = None,
+    temperature: float = 0.0,
+    max_output_tokens: int = 1024,
+    response_schema: type | None = None,
+) -> str:
+    s = get_settings()
+    model = model or s.llm_model
+    config = types.GenerateContentConfig(
+        temperature=temperature,
+        max_output_tokens=max_output_tokens,
+        system_instruction=system,
+    )
+    if response_schema is not None:
+        config.response_mime_type = "application/json"
+        config.response_schema = response_schema
+    resp = _client(s.llm_location).models.generate_content(
+        model=model, contents=prompt, config=config
+    )
+    um = resp.usage_metadata
+    if um:
+        out_tokens = (um.candidates_token_count or 0) + (um.thoughts_token_count or 0)
+        tracker.add(model, um.prompt_token_count or 0, out_tokens)
+    return resp.text or ""

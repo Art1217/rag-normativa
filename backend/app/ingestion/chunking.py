@@ -165,6 +165,7 @@ class _Builder:
         self.last_num: int | None = None
         self.pending_heading: int | None = None
         self.headings_since_article = False
+        self.seen: dict[tuple[int, str], int] = {}
 
     def _flush(self) -> None:
         if not self.cur:
@@ -173,6 +174,12 @@ class _Builder:
         self.cur["title"] = title
         text = join_lines(body)
         if len(text) >= MIN_ARTICLE_CHARS:
+            # Mismo número repetido en la sub-norma (p. ej. el Código Tributario de SUNAT trae el
+            # texto anterior y el modificado): se conservan ambos con sufijo "~2", "~3"...
+            key = (self.cur["segment"], self.cur["number"])
+            self.seen[key] = self.seen.get(key, 0) + 1
+            if self.seen[key] > 1:
+                self.cur["number"] = f"{self.cur['number']}~{self.seen[key]}"
             self.articles.append(
                 Article(
                     doc_id=self.source.id,
@@ -221,7 +228,9 @@ class _Builder:
     def feed(self, line: Line) -> None:
         text = line.text
 
-        if m := ARTICLE_RE.match(text):
+        # "Artículo 23-" al final de línea es "Artículo 23-A" partido en dos líneas (una referencia
+        # dentro de una modificatoria), no el inicio de un artículo.
+        if (m := ARTICLE_RE.match(text)) and not (text.rstrip().endswith("-") and not m["rest"]):
             num = int(m["num"])
             suffix = (m["suf"] or "").replace(" ", "").upper()
             # Reinicio de numeración (Artículo 1 después de artículos mayores) → nueva sub-norma.

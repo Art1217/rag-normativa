@@ -27,12 +27,16 @@ class Settings(BaseSettings):
 
     # GCP
     gcp_project: str = "rag-normativa-2911"
-    gcp_location: str = "us-central1"
+    gcp_location: str = "us-central1"  # embeddings y ranking
+    llm_location: str = "global"  # los Gemini 3.x solo se sirven en el endpoint global
     gcs_bucket: str = "rag-normativa-2911-docs"
 
-    # Modelos (Vertex AI)
-    llm_model: str = "gemini-2.5-flash"
-    llm_light_model: str = "gemini-2.5-flash-lite"
+    # Modelos (Vertex AI). Precios aprox. USD por 1M tokens (entrada / salida):
+    #   gemini-3.5-flash-lite  0.30 / 2.50  → respuesta final
+    #   gemini-3.1-flash-lite  0.25 / 1.50  → tareas auxiliares (contexto, grader, rewrite)
+    #   gemini-3.5-flash       1.50 / 9.00  → opcional, para comparar calidad
+    llm_model: str = "gemini-3.5-flash-lite"
+    llm_light_model: str = "gemini-3.1-flash-lite"
     embedding_model: str = "gemini-embedding-001"
     embedding_dim: int = 768
     ranking_model: str = "semantic-ranker-default@latest"
