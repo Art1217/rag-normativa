@@ -2,44 +2,73 @@
 
 import { useEffect, useState } from "react";
 import { getReports, type Report } from "@/lib/api";
+import { USD_PEN } from "@/lib/format";
 
 type Metric = {
   key: string;
   label: string;
   better: "higher" | "lower";
   fmt: (v: number) => string;
-  max?: number;
 };
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
+const pen = (v: number) => `S/ ${(v * USD_PEN).toFixed(3)}`;
 
-const QUALITY: Metric[] = [
-  { key: "hit@5", label: "Artículo correcto en top-5", better: "higher", fmt: pct, max: 1 },
-  { key: "mrr", label: "MRR (posición del 1.º correcto)", better: "higher", fmt: (v) => v.toFixed(3), max: 1 },
-  { key: "correctness", label: "Correctitud (juez 1–5)", better: "higher", fmt: (v) => v.toFixed(2), max: 5 },
-  { key: "faithfulness", label: "Fidelidad a las fuentes", better: "higher", fmt: pct, max: 1 },
-  { key: "abstention_accuracy_unanswerable", label: "Dice “no encontré” cuando corresponde", better: "higher", fmt: pct, max: 1 },
-  { key: "false_abstention_rate", label: "Se abstiene sin necesidad", better: "lower", fmt: pct, max: 0.1 },
-];
-const OPS: Metric[] = [
-  { key: "latency_p50_s", label: "Latencia p50", better: "lower", fmt: (v) => `${v.toFixed(1)} s` },
-  { key: "cost_per_query_usd", label: "Costo por consulta", better: "lower", fmt: (v) => `$${v.toFixed(4)}` },
+const METRICS: Metric[] = [
+  { key: "hit@5", label: "Artículo correcto en top-5", better: "higher", fmt: pct },
+  { key: "correctness", label: "Correctitud (juez 1–5)", better: "higher", fmt: (v) => v.toFixed(2) },
+  { key: "faithfulness", label: "Fidelidad a las fuentes", better: "higher", fmt: pct },
+  { key: "abstention_accuracy_unanswerable", label: "Dice «no encontré» cuando toca", better: "higher", fmt: pct },
+  { key: "false_abstention_rate", label: "Se rinde sin necesidad", better: "lower", fmt: pct },
+  { key: "latency_p50_s", label: "Tiempo", better: "lower", fmt: (v) => `${v.toFixed(1)} s` },
+  { key: "cost_per_query_usd", label: "Costo por consulta", better: "lower", fmt: pen },
 ];
 
 const NAMES: Record<string, string> = {
-  baseline: "Baseline (denso)",
-  "+ctx": "+ Contextual retrieval",
-  "+rerank": "+ Reranking",
-  "+query_rewrite": "+ Multi-query / HyDE",
-  "+crag": "+ CRAG (grader)",
-  "+small_to_big": "+ Small-to-big",
+  baseline: "Básico (búsqueda simple)",
+  "+ctx": "+ Contexto por artículo",
+  "+rerank": "+ Reordenar (reranker)",
+  "+query_rewrite": "+ Reformular pregunta",
+  "+crag": "+ Revisor (CRAG)",
+  "+small_to_big": "+ Artículo completo",
   full: "+ Verificador (todo)",
 };
+
+const NOTAS = [
+  {
+    bg: "bg-postit",
+    ink: "text-[#3B2A00]",
+    rot: "-rotate-[1.2deg]",
+    t: "Lo básico ya era bueno",
+    d: "Cortar por artículo y ponerle «norma › capítulo › artículo» a cada pedazo ya acierta el 95%.",
+  },
+  {
+    bg: "bg-[#FFD0E4]",
+    ink: "text-[#4A0F2B]",
+    rot: "rotate-1",
+    t: "La búsqueda por palabras restó",
+    d: "BM25 acertó el 48% en primer lugar contra el 87% de la búsqueda por significado. Medir antes de copiar «buenas prácticas».",
+  },
+  {
+    bg: "bg-[#CDEFDD]",
+    ink: "text-[#0B3A27]",
+    rot: "-rotate-[0.6deg]",
+    t: "Reordenar y reformular, las estrellas",
+    d: "El artículo correcto llega casi siempre, y el «no encontré» por error baja de 5.3% a 1.3%.",
+  },
+  {
+    bg: "bg-[#CFEFF7]",
+    ink: "text-[#0B3A47]",
+    rot: "rotate-[1.4deg]",
+    t: "El revisor no deja pasar nada",
+    d: "Con CRAG dice «no lo encontré» en el 100% de las preguntas que no tienen respuesta en las normas.",
+  },
+];
 
 export function EvalDashboard() {
   const [data, setData] = useState<{ order: string[]; reports: Record<string, Report> } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [metric, setMetric] = useState<Metric>(QUALITY[0]);
+  const [metric, setMetric] = useState<Metric>(METRICS[0]);
 
   useEffect(() => {
     getReports()
@@ -51,99 +80,118 @@ export function EvalDashboard() {
     const v = data?.reports[cfg]?.[key];
     return typeof v === "number" ? v : null;
   };
+  const best = (m: Metric) => {
+    const vals = (data?.order ?? []).map((c) => num(c, m.key)).filter((v): v is number => v !== null);
+    if (!vals.length) return null;
+    return m.better === "higher" ? Math.max(...vals) : Math.min(...vals);
+  };
+  const totalCost = data
+    ? Object.values(data.reports).reduce((s, r) => s + (typeof r.cost_usd === "number" ? r.cost_usd : 0), 0)
+    : 0;
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-8">
-      <h1 className="text-2xl font-semibold tracking-tight">¿Cuánto aporta cada técnica?</h1>
-      <p className="mt-2 max-w-3xl text-muted">
-        Ablation sobre un golden set de 91 preguntas (47 factuales, 16 multi-hop, 12 con términos
-        exactos y 16 sin respuesta en el corpus). Cada fila agrega <strong>una</strong> técnica a la
-        anterior. Calidad medida con métricas de retrieval y un juez LLM; costo real en Vertex AI.
-      </p>
-
-      {error && <p className="mt-6 text-bad">{error}</p>}
-      {!data && !error && <p className="mt-6 text-muted">Cargando resultados…</p>}
-
-      {data && (
-        <>
-          <div className="mt-8 flex flex-wrap gap-2">
-            {[...QUALITY, ...OPS].map((m) => (
-              <button
-                key={m.key}
-                onClick={() => setMetric(m)}
-                className={`rounded-full px-3 py-1 text-sm ${
-                  metric.key === m.key ? "bg-accent text-white" : "border border-line text-muted hover:text-ink"
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
+    <div className="cuaderno flex-1">
+      <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-10 sm:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-5">
+          <div className="flex max-w-[720px] flex-col gap-2">
+            <span className="text-[13px] font-bold tracking-[0.15em] text-toldo uppercase">El cuaderno de cuentas</span>
+            <h1 className="font-display text-4xl leading-none sm:text-[54px]">¿CUÁNTO SUMA CADA TÉCNICA?</h1>
+            <p className="text-lg leading-relaxed text-ink-2">
+              91 preguntas de examen: 47 del día a día, 16 que cruzan ley y reglamento, 12 con términos
+              exactos y 16 que <strong className="text-ink">no</strong> tienen respuesta en las normas.
+              Cada fila suma una técnica a la anterior.
+            </p>
           </div>
-          <Bars order={data.order} metric={metric} value={num} />
+          <div className="flex flex-wrap gap-3">
+            <Stat value="91" label="preguntas" />
+            <Stat value="7" label="configuraciones" />
+            <Stat value={`S/ ${(totalCost * USD_PEN).toFixed(2)}`} label="costo de evaluar todo" highlight />
+          </div>
+        </div>
 
-          <div className="mt-10 overflow-x-auto rounded-xl border border-line bg-surface">
-            <table className="w-full min-w-[720px] text-sm">
-              <thead>
-                <tr className="border-b border-line text-left text-xs text-muted">
-                  <th className="p-3 font-medium">Configuración</th>
-                  {[...QUALITY, ...OPS].map((m) => (
-                    <th key={m.key} className="p-3 text-right font-medium">
-                      {m.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.order.map((cfg) => (
-                  <tr key={cfg} className="border-b border-line last:border-0">
-                    <td className="p-3 font-medium">{NAMES[cfg] ?? cfg}</td>
-                    {[...QUALITY, ...OPS].map((m) => {
-                      const v = num(cfg, m.key);
-                      const best = bestValue(data.order, m, num);
-                      return (
-                        <td
-                          key={m.key}
-                          className={`p-3 text-right font-mono ${v !== null && v === best ? "font-semibold text-ok" : ""}`}
-                        >
-                          {v === null ? "–" : m.fmt(v)}
-                        </td>
-                      );
-                    })}
+        {error && <p className="rounded-xl bg-toldo-soft p-3 text-toldo-dark">No pude abrir el cuaderno: {error}</p>}
+        {!data && !error && <p className="text-muted">Abriendo el cuaderno…</p>}
+
+        {data && (
+          <>
+            <div role="tablist" aria-label="Métrica" className="flex flex-wrap gap-2">
+              {METRICS.map((m) => {
+                const on = metric.key === m.key;
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    onClick={() => setMetric(m)}
+                    className={`min-h-11 rounded-full border-2 border-ink px-4 text-sm transition-colors ${
+                      on ? "bg-ink font-bold text-paper" : "bg-card font-semibold hover:bg-paper"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <Bars order={data.order} metric={metric} value={num} />
+
+            <div className="overflow-x-auto rounded-2xl border-2 border-ink bg-card">
+              <table className="w-full min-w-[900px] border-collapse text-[15px]">
+                <thead>
+                  <tr className="bg-ink text-right text-paper">
+                    <th scope="col" className="px-4 py-3 text-left font-bold">Configuración</th>
+                    {METRICS.map((m) => (
+                      <th key={m.key} scope="col" className="px-4 py-3 font-bold">{m.label}</th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="text-right font-mono">
+                  {data.order.map((cfg) => {
+                    const last = cfg === "full";
+                    return (
+                      <tr key={cfg} className={`border-b border-dashed border-line last:border-0 ${last ? "bg-toldo-soft" : ""}`}>
+                        <th scope="row" className={`px-4 py-3 text-left font-sans font-bold ${last ? "text-toldo-dark" : ""}`}>
+                          {NAMES[cfg] ?? cfg}
+                        </th>
+                        {METRICS.map((m) => {
+                          const v = num(cfg, m.key);
+                          const isBest = v !== null && v === best(m);
+                          return (
+                            <td key={m.key} className={`px-4 py-3 ${isBest ? "font-bold text-ok" : ""}`}>
+                              {v === null ? "–" : m.fmt(v)}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
 
-          <div className="mt-10 grid gap-4 md:grid-cols-2">
-            <Finding title="El baseline ya era fuerte">
-              El chunking estructural (norma › capítulo › artículo en cada fragmento) deja el artículo
-              correcto en el top-5 el 95% de las veces antes de cualquier técnica avanzada.
-            </Finding>
-            <Finding title="Búsqueda híbrida: peor en este corpus">
-              BM25 solo acierta el 48% en primer lugar frente al 87% de los embeddings. Combinarlos
-              (incluso con BM25 al 30%) bajó el hit@1 de 0.87 a 0.73. Medir antes de adoptar.
-            </Finding>
-            <Finding title="Reranking + multi-query: las estrellas">
-              Llevan el artículo correcto al contexto del modelo casi siempre (hit@5 ≈ 0.99) y bajan
-              las abstenciones innecesarias de 5.3% a 1.3%.
-            </Finding>
-            <Finding title="CRAG y verificador: seguridad">
-              El grader hace que el sistema diga “no encontré” en el 100% de las preguntas sin
-              respuesta. El verificador exige una cita textual por afirmación y corrige lo no
-              respaldado; en este set funcionó como red de seguridad.
-            </Finding>
-          </div>
-        </>
-      )}
+            <ul className="grid grid-cols-1 gap-6 pt-2 sm:grid-cols-2 lg:grid-cols-4">
+              {NOTAS.map((n) => (
+                <li key={n.t} className={`cinta relative ${n.bg} ${n.rot} px-5 pt-6 pb-5 shadow-[0_10px_20px_rgb(29_20_51/0.14)]`}>
+                  <h2 className="mb-2 text-lg font-extrabold">{n.t}</h2>
+                  <p className={`text-[15px] leading-relaxed ${n.ink}`}>{n.d}</p>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
     </div>
   );
 }
 
-function bestValue(order: string[], m: Metric, num: (c: string, k: string) => number | null) {
-  const vals = order.map((c) => num(c, m.key)).filter((v): v is number => v !== null);
-  if (!vals.length) return null;
-  return m.better === "higher" ? Math.max(...vals) : Math.min(...vals);
+function Stat({ value, label, highlight = false }: { value: string; label: string; highlight?: boolean }) {
+  return (
+    <div className={`rounded-xl border-2 border-ink px-4 py-3 text-center ${highlight ? "bg-letrero shadow-hard-sm" : "bg-card"}`}>
+      <div className="font-display text-[26px]">{value}</div>
+      <div className="text-[13px] text-ink-2">{label}</div>
+    </div>
+  );
 }
 
 function Bars({
@@ -158,39 +206,38 @@ function Bars({
   const vals = order.map((c) => value(c, metric.key) ?? 0);
   const hi = Math.max(...vals);
   const lowest = Math.min(...vals);
-  // Eje recortado: las diferencias entre técnicas son de pocos puntos; desde 0 serían invisibles.
+  // Eje recortado y avisado: las diferencias son de pocos puntos; desde 0 serían invisibles.
   const pad = Math.max((hi - lowest) * 0.6, hi * 0.02);
   const lo = Math.max(0, lowest - pad);
-  const clipped = lo > 0;
-  const best = metric.better === "higher" ? hi : lowest;
+  const bestVal = metric.better === "higher" ? hi : lowest;
   const width = (v: number) => (hi === lo ? 100 : 8 + ((v - lo) / (hi - lo)) * 92);
-  return (
-    <div className="mt-4 space-y-2 rounded-xl border border-line bg-surface p-4">
-      <p className="mb-2 text-xs text-muted">
-        {metric.label} · {metric.better === "higher" ? "más alto es mejor" : "más bajo es mejor"}
-        {clipped && ` · eje desde ${metric.fmt(lo)}`}
-      </p>
-      {order.map((cfg, i) => (
-        <div key={cfg} className="grid grid-cols-[150px_1fr_80px] items-center gap-3 text-sm sm:grid-cols-[200px_1fr_90px]">
-          <span className="truncate">{NAMES[cfg] ?? cfg}</span>
-          <div className="h-5 rounded bg-surface-2">
-            <div
-              className={`h-5 rounded ${vals[i] === best ? "bg-accent" : "bg-muted/40"}`}
-              style={{ width: `${width(vals[i])}%` }}
-            />
-          </div>
-          <span className="text-right font-mono text-xs">{metric.fmt(vals[i])}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
 
-function Finding({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
-      <h3 className="font-medium">{title}</h3>
-      <p className="mt-1 text-sm text-muted">{children}</p>
-    </div>
+    <section
+      aria-label={`${metric.label} por configuración`}
+      className="flex flex-col gap-3.5 rounded-[18px] border-[3px] border-ink bg-card p-5 shadow-hard sm:p-7"
+    >
+      <p className="text-[13px] text-muted">
+        {metric.better === "higher" ? "Más alto es mejor" : "Más bajo es mejor"}
+        {lo > 0 && ` · eje desde ${metric.fmt(lo)}`}
+      </p>
+      {order.map((cfg, i) => {
+        const isBest = vals[i] === bestVal;
+        return (
+          <div key={cfg} className="grid grid-cols-[minmax(0,150px)_1fr_80px] items-center gap-3 sm:grid-cols-[230px_1fr_90px] sm:gap-4">
+            <span className={`truncate text-sm font-bold sm:text-base ${isBest ? "text-toldo" : ""}`}>{NAMES[cfg] ?? cfg}</span>
+            <div className="h-6 rounded-md bg-[#F3EBDA]">
+              <div
+                className={`h-6 rounded-md transition-[width] duration-500 ${isBest ? "bg-toldo" : "bg-ink"}`}
+                style={{ width: `${width(vals[i])}%` }}
+              />
+            </div>
+            <span className={`text-right font-mono text-sm ${isBest ? "font-bold text-toldo" : ""}`}>
+              {metric.fmt(vals[i])}
+            </span>
+          </div>
+        );
+      })}
+    </section>
   );
 }

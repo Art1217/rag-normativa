@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "export",
   trailingSlash: true,
+  // Sin servidor no hay optimizador de imágenes: la ilustración ya va en WebP redimensionado.
+  images: { unoptimized: true },
   turbopack: {
     rules: {
       "*.css": {

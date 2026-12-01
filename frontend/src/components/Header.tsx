@@ -4,33 +4,35 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
-  { href: "/", label: "Asistente" },
+  { href: "/", label: "Consultar" },
   { href: "/evaluacion/", label: "Evaluación" },
 ];
 
+/** Cabecera con toldo de bodega y letrero pintado. */
 export function Header() {
   const pathname = usePathname();
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="grid h-7 w-7 place-items-center rounded-md bg-accent text-sm font-bold text-white">
-            §
-          </span>
-          <span className="font-semibold tracking-tight">Normativa Pyme</span>
-          <span className="hidden rounded-full border border-line px-2 py-0.5 text-xs text-muted sm:inline">
-            RAG · Perú
-          </span>
+    <header className="relative z-20">
+      <div aria-hidden="true" className="toldo-franjas h-4 sm:h-[22px]" />
+      <div aria-hidden="true" className="toldo-feston h-7" />
+      <div className="mx-auto -mt-1.5 flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-8">
+        <Link
+          href="/"
+          className="inline-flex -rotate-[1.5deg] items-center gap-2 rounded-[10px] border-[3px] border-ink bg-letrero px-3 py-1.5 shadow-hard-sm transition-transform hover:rotate-0"
+        >
+          <span className="font-display text-lg sm:text-[22px]">NORMATIVA</span>
+          <span className="font-display text-lg text-toldo sm:text-[22px]">PYME</span>
         </Link>
-        <nav className="flex gap-1 text-sm">
+        <nav aria-label="Principal" className="flex gap-1.5 text-[15px] font-semibold">
           {LINKS.map((l) => {
             const active = l.href === "/" ? pathname === "/" : pathname.startsWith(l.href);
             return (
               <Link
                 key={l.href}
                 href={l.href}
-                className={`rounded-md px-3 py-1.5 transition-colors ${
-                  active ? "bg-surface-2 font-medium" : "text-muted hover:text-ink"
+                aria-current={active ? "page" : undefined}
+                className={`rounded-full px-4 py-3 transition-colors ${
+                  active ? "bg-ink text-paper" : "text-ink hover:bg-paper-2"
                 }`}
               >
                 {l.label}
