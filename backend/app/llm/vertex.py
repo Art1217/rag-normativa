@@ -6,7 +6,11 @@ Toda llamada a un modelo pasa por aquí, así se puede medir cuánto cuesta cada
 
 from __future__ import annotations
 
+import contextvars
 import threading
+from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from google import genai
@@ -54,7 +58,43 @@ class CostTracker:
         return "\n".join([*lines, f"  costo estimado: ${self.cost():.4f}"])
 
 
-tracker = CostTracker()
+_request_tracker: contextvars.ContextVar[CostTracker | None] = contextvars.ContextVar(
+    "request_tracker", default=None
+)
+
+
+@dataclass
+class _GlobalTracker(CostTracker):
+    """Tracker global del proceso; además reenvía cada gasto al tracker del request en curso."""
+
+    def add(self, model: str, tokens_in: int, tokens_out: int = 0) -> None:
+        super().add(model, tokens_in, tokens_out)
+        if (rt := _request_tracker.get()) is not None:
+            rt.add(model, tokens_in, tokens_out)
+
+
+tracker = _GlobalTracker()
+
+
+@contextmanager
+def track_request() -> Iterator[CostTracker]:
+    """Mide el costo de UN request aunque haya otros en paralelo (vía ContextVar)."""
+    t = CostTracker()
+    token = _request_tracker.set(t)
+    try:
+        yield t
+    finally:
+        _request_tracker.reset(token)
+
+
+def map_in_threads[T, R](fn: Callable[[T], R], items: Iterable[T], workers: int) -> list[R]:
+    """ThreadPoolExecutor.map que propaga el contexto (tracker del request) a cada hilo."""
+    items = list(items)
+    contexts = [contextvars.copy_context() for _ in items]
+    with ThreadPoolExecutor(max(1, min(workers, len(items) or 1))) as pool:
+        return list(
+            pool.map(lambda pair: pair[0].run(fn, pair[1]), zip(contexts, items, strict=True))
+        )
 
 
 def _is_retryable(exc: BaseException) -> bool:
@@ -165,3 +205,32 @@ def generate_json[BaseModelT: BaseModel](
         except ValidationError as e:
             last_err = e
     raise ValueError(f"JSON inválido tras reintento: {last_err}")
+
+
+def generate_stream(
+    prompt: str,
+    *,
+    model: str | None = None,
+    system: str | None = None,
+    temperature: float = 0.0,
+    max_output_tokens: int = 1024,
+) -> Iterator[str]:
+    """Genera en streaming (para mostrar la respuesta mientras se escribe)."""
+    s = get_settings()
+    model = model or s.llm_model
+    config = types.GenerateContentConfig(
+        temperature=temperature, max_output_tokens=max_output_tokens, system_instruction=system
+    )
+    last_usage = None
+    for chunk in _client(s.llm_location).models.generate_content_stream(
+        model=model, contents=prompt, config=config
+    ):
+        if chunk.usage_metadata:
+            last_usage = chunk.usage_metadata
+        if chunk.text:
+            yield chunk.text
+    if last_usage:
+        out_tokens = (last_usage.candidates_token_count or 0) + (
+            last_usage.thoughts_token_count or 0
+        )
+        tracker.add(model, last_usage.prompt_token_count or 0, out_tokens)

@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     top_k_final: int = 6
     rrf_k: int = 60  # constante de la fusión RRF
 
+    # API pública (demo): CORS y protecciones de costo
+    cors_origins: list[str] = ["http://localhost:3000"]
+    rate_limit_requests: int = 20  # consultas por IP...
+    rate_limit_window_s: int = 600  # ...cada 10 minutos
+    daily_budget_usd: float = 1.0  # tope de gasto diario de la demo
+
     # Preset por defecto elegido con el ablation (ver README): máxima seguridad para un dominio
     # legal. small_to_big no aportó (los artículos ya caben en ~1.5 chunks) y se deja apagado.
     flags: PipelineFlags = PipelineFlags(
