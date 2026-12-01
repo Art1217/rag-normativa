@@ -14,6 +14,7 @@ class PipelineFlags(BaseModel):
     """Técnicas del pipeline RAG. El baseline es todo en False."""
 
     hybrid_search: bool = False  # dense + BM25 con fusión RRF
+    sparse_weight: float = 1.0  # peso de BM25 en la fusión (el denso pesa 1.0)
     contextual_chunks: bool = False  # usar el texto con contexto generado por chunk
     rerank: bool = False  # Vertex AI Ranking API
     query_rewrite: bool = False  # multi-query + HyDE
@@ -49,6 +50,7 @@ class Settings(BaseSettings):
     # Retrieval
     top_k_retrieve: int = 30
     top_k_final: int = 6
+    rrf_k: int = 60  # constante de la fusión RRF
 
     flags: PipelineFlags = PipelineFlags()
 

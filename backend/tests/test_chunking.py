@@ -151,3 +151,19 @@ def test_articulo_partido_al_final_de_linea_no_es_articulo():
     )
     arts = split_articles(ls, SRC)
     assert len(arts) == 1
+
+
+def test_weighted_rrf_prioriza_el_buscador_con_mas_peso():
+    from app.retrieval.hybrid import Hit, weighted_rrf
+
+    def hits(*ids: str) -> list[Hit]:
+        return [Hit(chunk_id=i, score=0.0, payload={"parent_id": i}) for i in ids]
+
+    dense, sparse = hits("a", "b", "c"), hits("c", "b", "a")
+    # con pesos iguales "a" y "c" empatan arriba; "b" (2.º en ambas) queda último
+    assert weighted_rrf([(dense, 1.0), (sparse, 1.0)])[-1].chunk_id == "b"
+    assert weighted_rrf([(dense, 1.0), (sparse, 0.3)])[0].chunk_id == "a"
+    assert weighted_rrf([(dense, 0.3), (sparse, 1.0)])[0].chunk_id == "c"
+    # un documento presente en ambas listas suma de las dos
+    fused = weighted_rrf([(hits("x", "y"), 1.0), (hits("y", "z"), 1.0)])
+    assert fused[0].chunk_id == "y"

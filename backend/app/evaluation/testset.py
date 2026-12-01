@@ -4,6 +4,11 @@ Tipos de pregunta:
   - factual      : se responde con UN artículo.
   - multi_hop    : necesita DOS artículos (p. ej. ley + reglamento).
   - unanswerable : el tema NO está en el corpus; lo correcto es decir "no encontré".
+  - lexical      : menciona términos exactos (número de artículo, nombre de la ley, siglas);
+                   así pregunta también un usuario real y es donde BM25 debería ayudar.
+
+Además, `alt_parent_ids` guarda artículos *alternativos* que un juez LLM consideró que también
+responden la pregunta (evita castigar al retrieval por traer otro artículo igual de válido).
 
 Las preguntas las redacta un LLM *a partir del artículo*, imitando cómo pregunta un dueño de
 pyme (sin copiar la redacción legal), y luego se validan automáticamente. Ver eval/README.md.
@@ -71,6 +76,7 @@ class GoldItem(BaseModel):
     reference_answer: str
     gold_parent_ids: list[str]  # artículos que contienen la respuesta (vacío si unanswerable)
     doc_ids: list[str]
+    alt_parent_ids: list[str] = []  # otros artículos que también responden (anotados por juez)
 
 
 class _GenQ(BaseModel):
@@ -269,3 +275,117 @@ def build_testset(parsed_dir: Path, out_path: Path) -> list[GoldItem]:
         encoding="utf-8",
     )
     return items
+
+
+# ---------------------------------------------------------------------------
+# Aumentos del golden set: preguntas léxicas y artículos alternativos válidos
+# ---------------------------------------------------------------------------
+
+LEXICAL_PER_DOC = {
+    "codigo_tributario": 3,
+    "ley_29783_sst": 2,
+    "tuo_mype": 2,
+    "datos_personales": 2,
+    "inspeccion_trabajo": 1,
+    "teletrabajo": 1,
+    "hostigamiento_sexual": 1,
+}
+
+LEXICAL_PROMPT = """Eres un contador o abogado de una pequeña empresa peruana. Escribe UNA pregunta \
+sobre este artículo usando términos EXACTOS, como lo haría alguien que ya conoce la norma:
+{style}
+
+Respuesta de referencia breve (1-3 frases), solo con base en el artículo.
+
+Norma: {norma}
+{label}. {title}
+{text}"""
+
+LEXICAL_STYLES = [
+    "- Menciona explícitamente el número de artículo y el nombre de la norma "
+    '(p. ej. "¿Qué establece el artículo 43 del Código Tributario sobre...?").',
+    "- Usa una sigla o término técnico exacto que aparezca en el artículo "
+    "(p. ej. UIT, RUC, REMYPE, SUNAFIL, IPERC, ANPD) en vez de parafrasearlo.",
+]
+
+
+class _AltJudge(BaseModel):
+    answers_question: bool
+    reason: str
+
+
+ALT_PROMPT = """¿Este artículo, por sí solo, responde de forma correcta y suficiente la pregunta? \
+answers_question=true solo si alguien podría responder la pregunta leyendo únicamente este \
+artículo.
+
+Pregunta: {question}
+
+{label} ({norma})
+{text}"""
+
+
+def build_lexical(articles: dict[str, list[Article]], rng: random.Random) -> list[GoldItem]:
+    items: list[GoldItem] = []
+    k = 0
+    for doc_id, n in LEXICAL_PER_DOC.items():
+        pool = [a for a in articles[doc_id] if _eligible(a) and a.number[0].isdigit()]
+        for a in rng.sample(pool, n):
+            style = LEXICAL_STYLES[k % 2]
+            k += 1
+            g = _gen(
+                LEXICAL_PROMPT.format(
+                    style=style, norma=a.norma, label=a.label, title=a.title, text=a.text
+                ),
+                _GenQ,
+            )
+            items.append(
+                GoldItem(
+                    id=f"l-{len(items) + 1:03d}",
+                    type="lexical",
+                    question=g.question,
+                    reference_answer=g.answer,
+                    gold_parent_ids=[a.article_id],
+                    doc_ids=[doc_id],
+                )
+            )
+            print(f"  lexical {doc_id}: {g.question}")
+    return items
+
+
+def annotate_alternatives(
+    items: list[GoldItem], candidates: dict[str, list[str]], by_id: dict[str, Article]
+) -> int:
+    """Para cada pregunta, juzga los artículos candidatos (top de las corridas) que no están en
+    el gold; los que responden la pregunta se agregan a alt_parent_ids."""
+    s = get_settings()
+    added = 0
+    for item in items:
+        if item.type == "unanswerable":
+            continue
+        gold = {g.split("~")[0] for g in item.gold_parent_ids}
+        for pid in candidates.get(item.id, []):
+            base = pid.split("~")[0]
+            if base in gold or base in item.alt_parent_ids or pid not in by_id:
+                continue
+            a = by_id[pid]
+            raw = generate(
+                ALT_PROMPT.format(
+                    question=item.question, label=a.label, norma=a.norma, text=a.text
+                ),
+                model=s.llm_model,
+                response_schema=_AltJudge,
+                max_output_tokens=256,
+            )
+            if _AltJudge.model_validate_json(raw).answers_question:
+                item.alt_parent_ids.append(base)
+                added += 1
+    return added
+
+
+def load_articles(parsed_dir: Path) -> dict[str, list[Article]]:
+    articles: dict[str, list[Article]] = {}
+    for f in sorted(parsed_dir.glob("*.articles.jsonl")):
+        articles[f.name.split(".")[0]] = [
+            Article.model_validate_json(ln) for ln in f.read_text(encoding="utf-8").splitlines()
+        ]
+    return articles

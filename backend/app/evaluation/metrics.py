@@ -38,18 +38,23 @@ def ranked_parents(parent_ids: list[str]) -> list[str]:
     return seen
 
 
-def retrieval_metrics(retrieved_parent_ids: list[str], gold: list[str]) -> dict[str, float]:
+def retrieval_metrics(
+    retrieved_parent_ids: list[str], gold: list[str], alt: list[str] | None = None
+) -> dict[str, float]:
+    """hit/MRR/nDCG aceptan gold ∪ alternativos válidos; recall se mide solo contra el gold
+    (en multi-hop importa encontrar LOS DOS artículos específicos)."""
     ranked = ranked_parents(retrieved_parent_ids)
     gold_set = {base_id(g) for g in gold}
+    relevant = gold_set | {base_id(a) for a in (alt or [])}
     out: dict[str, float] = {}
     for k in (1, 3, 5, 10):
-        found = gold_set & set(ranked[:k])
-        out[f"hit@{k}"] = float(bool(found))
-        out[f"recall@{k}"] = len(found) / len(gold_set)
-    first = next((i for i, p in enumerate(ranked, start=1) if p in gold_set), None)
+        top = set(ranked[:k])
+        out[f"hit@{k}"] = float(bool(relevant & top))
+        out[f"recall@{k}"] = len(gold_set & top) / len(gold_set)
+    first = next((i for i, p in enumerate(ranked, start=1) if p in relevant), None)
     out["mrr"] = 1 / first if first else 0.0
-    dcg = sum(1 / math.log2(i + 1) for i, p in enumerate(ranked[:10], start=1) if p in gold_set)
-    idcg = sum(1 / math.log2(i + 1) for i in range(1, min(len(gold_set), 10) + 1))
+    dcg = sum(1 / math.log2(i + 1) for i, p in enumerate(ranked[:10], start=1) if p in relevant)
+    idcg = sum(1 / math.log2(i + 1) for i in range(1, min(len(relevant), 10) + 1))
     out["ndcg@10"] = dcg / idcg
     return out
 

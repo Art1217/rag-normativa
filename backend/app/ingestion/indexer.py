@@ -45,10 +45,17 @@ def bm25() -> SparseTextEmbedding:
 
 
 def sparse_embed(texts: list[str]) -> list[models.SparseVector]:
+    """BM25 de documentos: pesos con frecuencia del término y normalización por longitud."""
     return [
         models.SparseVector(indices=e.indices.tolist(), values=e.values.tolist())
         for e in bm25().embed(texts)
     ]
+
+
+def sparse_embed_query(text: str) -> models.SparseVector:
+    """BM25 de la consulta: cada término pesa 1 (el IDF lo aplica Qdrant al buscar)."""
+    e = next(iter(bm25().query_embed(text)))
+    return models.SparseVector(indices=e.indices.tolist(), values=e.values.tolist())
 
 
 def articles_collection() -> str:

@@ -2,6 +2,7 @@
 
 Uso:
     uv run python -m app.ingestion.cli parse            # PDFs → artículos y chunks (JSONL)
+    uv run python -m app.ingestion.cli contextualize [--only doc_id]   # contexto por chunk (LLM)
     uv run python -m app.ingestion.cli index [--recreate] [--only doc_id]
                                                         # JSONL → embeddings → Qdrant
 """
@@ -34,6 +35,50 @@ def load_jsonl(path: Path, model: type[Article] | type[Chunk]) -> list:
     return [model.model_validate_json(ln) for ln in path.read_text(encoding="utf-8").splitlines()]
 
 
+def _keep_contexts(chunks: list[Chunk], previous: Path) -> list[Chunk]:
+    """Re-parsear no debe tirar los contextos ya generados (y pagados): si el chunk existe con el
+    mismo texto, se conserva su contexto."""
+    if not previous.exists():
+        return chunks
+    old = {c.chunk_id: c for c in load_jsonl(previous, Chunk)}
+    return [
+        c.model_copy(update={"context": old[c.chunk_id].context})
+        if c.chunk_id in old and old[c.chunk_id].text == c.text
+        else c
+        for c in chunks
+    ]
+
+
+def cmd_contextualize(args: argparse.Namespace) -> None:
+    from app.ingestion.contextualizer import contextualize, summarize_document
+    from app.llm.vertex import tracker
+
+    summaries_path = PARSED / "_summaries.json"
+    summaries = (
+        json.loads(summaries_path.read_text(encoding="utf-8")) if summaries_path.exists() else {}
+    )
+    for src in load_sources(Path(args.sources)):
+        if args.only and src.id != args.only:
+            continue
+        chunks_path = PARSED / f"{src.id}.chunks.jsonl"
+        chunks: list[Chunk] = load_jsonl(chunks_path, Chunk)
+        articles: list[Article] = load_jsonl(PARSED / f"{src.id}.articles.jsonl", Article)
+        if src.id not in summaries:
+            summaries[src.id] = summarize_document(src.titulo, articles)
+            summaries_path.write_text(
+                json.dumps(summaries, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        t0 = time.time()
+        pending = sum(1 for c in chunks if not c.context)
+        chunks = contextualize(chunks, articles, summaries[src.id])
+        chunks_path.write_text("\n".join(c.model_dump_json() for c in chunks), encoding="utf-8")
+        print(
+            f"  {src.id:22} {pending:5} chunks contextualizados en {time.time() - t0:.0f}s"
+            f"  (acumulado ${tracker.cost():.3f})"
+        )
+    print(tracker.report())
+
+
 def cmd_parse(args: argparse.Namespace) -> None:
     PARSED.mkdir(parents=True, exist_ok=True)
     total_a = total_c = 0
@@ -42,7 +87,7 @@ def cmd_parse(args: argparse.Namespace) -> None:
         pdf = DATA / "raw" / f"{src.id}.pdf"
         lines = parse_pdf(pdf)
         articles = split_articles(lines, src)
-        chunks = chunk_articles(articles, src)
+        chunks = _keep_contexts(chunk_articles(articles, src), PARSED / f"{src.id}.chunks.jsonl")
         (PARSED / f"{src.id}.articles.jsonl").write_text(
             "\n".join(a.model_dump_json() for a in articles), encoding="utf-8"
         )
@@ -87,6 +132,9 @@ def main() -> None:
     parser.add_argument("--sources", default=str(DATA / "sources.yaml"))
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("parse").set_defaults(func=cmd_parse)
+    p_ctx = sub.add_parser("contextualize", help="genera contexto por chunk con un LLM")
+    p_ctx.add_argument("--only", help="solo este doc_id")
+    p_ctx.set_defaults(func=cmd_contextualize)
     p_index = sub.add_parser("index")
     p_index.add_argument("--recreate", action="store_true", help="borra y recrea las colecciones")
     p_index.add_argument("--only", help="indexar solo este doc_id")

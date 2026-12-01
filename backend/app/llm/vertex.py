@@ -21,6 +21,8 @@ PRICES: dict[str, tuple[float, float]] = {
     "gemini-3.5-flash-lite": (0.30, 2.50),
     "gemini-3.1-flash-lite": (0.25, 1.50),
     "gemini-embedding-001": (0.15, 0.0),
+    # Ranking API: $1 por 1,000 consultas → se registra 1 "token" por consulta = $0.001
+    "semantic-ranker-default@latest": (1000.0, 0.0),
 }
 
 EMBED_BATCH = 100

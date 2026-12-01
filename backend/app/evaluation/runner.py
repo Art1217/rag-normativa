@@ -25,9 +25,27 @@ EVAL = ROOT / "eval"
 GOLDEN = EVAL / "golden_set.jsonl"
 
 # Configuraciones del ablation: cada una agrega una técnica sobre la anterior.
+_CTX = {"contextual_chunks": True}
+_RR = {**_CTX, "rerank": True}
+_QR = {**_RR, "query_rewrite": True}
+_CRAG = {**_QR, "crag": True}
+_S2B = {**_CRAG, "small_to_big": True}
+_FULL = {**_S2B, "verifier": True}
+
 CONFIGS: dict[str, PipelineFlags] = {
+    # Cadena acumulativa del ablation: cada configuración agrega UNA técnica a la anterior.
     "baseline": PipelineFlags(),
+    "+ctx": PipelineFlags(**_CTX),
+    "+rerank": PipelineFlags(**_RR),
+    "+query_rewrite": PipelineFlags(**_QR),
+    "+crag": PipelineFlags(**_CRAG),
+    "+small_to_big": PipelineFlags(**_S2B),
+    "full": PipelineFlags(**_FULL),
+    # Variantes aisladas (no acumulativas)
     "hybrid": PipelineFlags(hybrid_search=True),
+    "hybrid_w03": PipelineFlags(hybrid_search=True, sparse_weight=0.3),
+    "rerank_only": PipelineFlags(rerank=True),
+    "full_hybrid_w03": PipelineFlags(**_FULL, hybrid_search=True, sparse_weight=0.3),
 }
 WORKERS = 4
 
@@ -42,12 +60,12 @@ def load_golden() -> list[GoldItem]:
 
 def _eval_item(item: GoldItem, flags: PipelineFlags, retrieval_only: bool) -> dict:
     from app.pipeline.rag import answer
-    from app.retrieval.hybrid import search
+    from app.pipeline.retrieve import retrieve
 
     row: dict = {"id": item.id, "type": item.type, "question": item.question}
     t0 = time.perf_counter()
     if retrieval_only:
-        hits = search(item.question, flags)
+        hits = retrieve(item.question, flags)
         res = None
     else:
         res = answer(item.question, flags)
@@ -56,7 +74,11 @@ def _eval_item(item: GoldItem, flags: PipelineFlags, retrieval_only: bool) -> di
     row["retrieved"] = [h.parent_id for h in hits[:10]]
 
     if item.gold_parent_ids:
-        row.update(retrieval_metrics([h.parent_id for h in hits], item.gold_parent_ids))
+        row.update(
+            retrieval_metrics(
+                [h.parent_id for h in hits], item.gold_parent_ids, item.alt_parent_ids
+            )
+        )
     if res is not None:
         row["answer"] = res.answer
         row["abstained"] = is_abstention(res.answer)
@@ -76,6 +98,8 @@ def _summarize(rows: list[dict]) -> dict:
     for key in ("hit@1", "hit@5", "recall@5", "recall@10", "mrr", "ndcg@10"):
         summary[key] = avg(key, answerable)
     summary["recall@5_multi_hop"] = avg("recall@5", [r for r in rows if r["type"] == "multi_hop"])
+    summary["hit@1_lexical"] = avg("hit@1", [r for r in rows if r["type"] == "lexical"])
+    summary["hit@1_factual"] = avg("hit@1", [r for r in rows if r["type"] == "factual"])
     if any("answer" in r for r in rows):
         summary["correctness"] = avg("correctness", answerable)
         summary["faithfulness"] = avg("faithfulness", answerable)
@@ -120,10 +144,34 @@ def print_table(results: dict[str, dict]) -> None:
         print(f"{k:36}" + "".join(f"{'-' if v is None else v:>14}" for v in vals))
 
 
+def augment() -> None:
+    """1) Agrega preguntas léxicas (si faltan). 2) Anota alternativos válidos usando el top-3 de
+    todas las corridas guardadas en eval/runs/ como candidatos."""
+    import random
+
+    from app.evaluation.testset import SEED, annotate_alternatives, build_lexical, load_articles
+
+    items = load_golden()
+    articles = load_articles(ROOT / "data" / "parsed")
+    if not any(i.type == "lexical" for i in items):
+        items += build_lexical(articles, random.Random(SEED + 1))
+    candidates: dict[str, list[str]] = {}
+    for run in sorted((EVAL / "runs").glob("*.jsonl")):
+        for ln in run.read_text(encoding="utf-8").splitlines():
+            r = json.loads(ln)
+            cands = candidates.setdefault(r["id"], [])
+            cands += [p for p in r.get("retrieved", [])[:3] if p not in cands]
+    by_id = {a.article_id: a for arts in articles.values() for a in arts}
+    added = annotate_alternatives(items, candidates, by_id)
+    GOLDEN.write_text("\n".join(i.model_dump_json() for i in items) + "\n", encoding="utf-8")
+    print(f"{len(items)} preguntas; {added} artículos alternativos anotados")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="evaluation")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("testset")
+    sub.add_parser("augment", help="agrega preguntas léxicas y anota artículos alternativos")
     p_run = sub.add_parser("run")
     p_run.add_argument("configs", nargs="+", choices=list(CONFIGS))
     p_run.add_argument("--retrieval-only", action="store_true")
@@ -135,6 +183,8 @@ def main() -> None:
         for i in items:
             by_type[i.type] = by_type.get(i.type, 0) + 1
         print(f"\n{len(items)} preguntas → {GOLDEN}  {by_type}")
+    elif args.cmd == "augment":
+        augment()
     else:
         results = {name: run_config(name, args.retrieval_only) for name in args.configs}
         print_table(results)
