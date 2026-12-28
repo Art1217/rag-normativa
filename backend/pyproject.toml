@@ -29,6 +29,9 @@ dev = [
     "mypy>=1.13",
     "types-pyyaml",
 ]
+mcp = [
+    "mcp>=1.10,<2",
+]
 
 [tool.ruff]
 line-length = 100

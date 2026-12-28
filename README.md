@@ -1,88 +1,122 @@
 # rag-normativa
 
-Asistente RAG sobre normativa peruana laboral y tributaria para pymes, construido para medir
-—con evaluación y ablation— cuánto aporta cada técnica avanzada de RAG.
+Asistente que responde preguntas de pymes peruanas citando el artículo exacto de la norma, y que
+dice «no encontré» cuando la respuesta no está. Construido para medir **cuánto aporta cada técnica
+avanzada de RAG**, no solo para usarlas.
 
-**Demo en vivo:** https://rag-normativa-255557754065.us-central1.run.app
+**Demo en vivo:** https://rag-normativa-255557754065.us-central1.run.app (la primera visita puede
+tardar unos 10 s: el servicio se apaga cuando nadie lo usa)
 
-![CI](https://github.com/Art1217/rag-normativa/actions/workflows/ci.yml/badge.svg)
-![Deploy](https://github.com/Art1217/rag-normativa/actions/workflows/deploy.yml/badge.svg)
+![CI/CD](https://github.com/Art1217/rag-normativa/actions/workflows/ci.yml/badge.svg)
 
-## Resultados del ablation
+## Cómo funciona
 
-91 preguntas: 47 factuales, 16 multi-hop, 12 léxicas y 16 sin respuesta en el corpus. Cada
-columna **agrega una técnica** a la anterior. Metodología y limitaciones en
-[eval/README.md](eval/README.md).
+```mermaid
+flowchart LR
+  Q([Pregunta]) --> G[Guardas<br/>datos personales · inyección]
+  G --> R[Reformular<br/>multi-query + HyDE]
+  R --> B[(Qdrant<br/>solo textos vigentes)]
+  B --> K[Reranker]
+  K --> C{Grader<br/>¿sirven?}
+  C -- no: 1 reintento --> R
+  C -- nada sirve --> N([No encontré])
+  C -- sí --> L[Respuesta con citas]
+  L --> V[Verificador<br/>cita textual por afirmación]
+  V --> A([Respuesta + fuentes])
+```
 
-| métrica | baseline | +ctx | +rerank | +query_rewrite | +crag | +small_to_big | full |
-|---|---|---|---|---|---|---|---|
-| hit@1 | **0.867** | 0.827 | **0.867** | 0.853 | 0.853 | 0.853 | **0.867** |
-| hit@5 | 0.947 | 0.973 | 0.973 | 0.987 | 0.987 | 0.987 | **1.000** |
-| recall@5 | 0.907 | 0.900 | 0.940 | 0.940 | 0.940 | 0.940 | **0.967** |
-| MRR | 0.906 | 0.892 | 0.913 | 0.910 | 0.911 | 0.910 | **0.923** |
-| correctness (1-5) | 4.72 | 4.81 | 4.86 | **4.92** | 4.78 | 4.77 | 4.83 |
-| faithfulness | 0.992 | 0.989 | **0.997** | 0.991 | 0.989 | 0.996 | 0.995 |
-| abstención indebida | 0.053 | 0.040 | 0.013 | 0.013 | 0.013 | 0.013 | **0.000** |
-| abstención correcta (sin respuesta) | 0.875 | 0.875 | 0.875 | 0.875 | **1.000** | 0.938 | 0.938 |
-| latencia p50 (s) | **2.26** | 2.53 | 3.33 | 6.37 | 8.50 | 7.17 | 10.86 |
-| costo / consulta (USD) | **0.0016** | 0.0016 | 0.0026 | 0.0029 | 0.0034 | 0.0035 | 0.0049 |
+Cada etapa se enciende con un flag, y la web muestra en vivo qué hizo cada una, cuánto tardó y
+cuánto costó.
+
+## Resultados
+
+92 preguntas: 48 factuales, 14 que cruzan dos artículos, 11 con términos exactos, 3 sobre textos no
+vigentes y 16 sin respuesta en el corpus. Cada columna **agrega una técnica** a la anterior; «web»
+es la configuración que usa la demo. Método y limitaciones en [eval/README.md](eval/README.md).
+
+| métrica | baseline | +ctx | +rerank | +query_rewrite | +crag | +small_to_big | full | **web** |
+|---|---|---|---|---|---|---|---|---|
+| hit@1 | 0.868 | 0.855 | **0.908** | **0.908** | 0.895 | **0.908** | 0.895 | 0.895 |
+| hit@5 | 0.947 | 0.974 | 0.974 | **1.000** | 0.987 | **1.000** | 0.987 | 0.987 |
+| recall@5 | 0.908 | 0.901 | 0.921 | **0.947** | 0.934 | **0.947** | **0.947** | 0.934 |
+| recall@5 multi-hop | **0.929** | 0.893 | 0.857 | 0.857 | 0.857 | 0.857 | 0.857 | 0.857 |
+| MRR | 0.908 | 0.909 | 0.938 | 0.947 | 0.936 | **0.949** | 0.936 | 0.936 |
+| correctness (1-5) | 4.75 | 4.72 | 4.77 | **4.89** | 4.74 | 4.86 | 4.80 | 4.78 |
+| faithfulness | 0.975 | 0.971 | 0.980 | 0.986 | 0.984 | 0.984 | 0.980 | **0.991** |
+| abstención indebida | 0.040 | 0.026 | **0.013** | **0.013** | 0.040 | 0.026 | 0.026 | 0.026 |
+| abstención correcta | 0.875 | 0.875 | 0.875 | 0.875 | **0.938** | **0.938** | **0.938** | **0.938** |
+| latencia p50 (s) | 2.2 | **2.0** | 2.2 | 5.7 | 7.9 | 7.4 | 9.8 | 10.2 |
+| costo / consulta (USD) | **0.0016** | **0.0016** | 0.0026 | 0.0030 | 0.0034 | 0.0036 | 0.0048 | 0.0046 |
 
 **Hallazgos**
-- **El baseline denso ya es fuerte** (hit@5 0.95): el chunking estructural antepone
-  `norma > capítulo > artículo` a cada chunk, y eso solo ya resuelve buena parte del problema.
-- **Búsqueda híbrida (BM25 + RRF) empeoró el retrieval** en este corpus: hit@1 baja de 0.87 a
-  0.73 incluso con BM25 al 30%. BM25 solo acierta 48% en top-1 frente a 87% del denso. Las
-  preguntas con términos exactos ("artículo 43", siglas) ya las resuelve el denso porque el
-  encabezado del chunk incluye esos términos.
-- **Reranking + multi-query/HyDE** llevan hit@5 a ~0.99 y reducen las abstenciones indebidas de
-  5.3% a 1.3%: el artículo correcto llega más seguido al contexto del LLM.
-- **Contextual retrieval** mejora hit@5 y correctness, pero baja hit@1. El contexto generado se
-  parece entre chunks del mismo artículo y "aplana" el primer puesto; el reranker lo compensa.
-- **CRAG (grader de relevancia)** lleva la abstención correcta al 100% en preguntas sin
-  respuesta, a costa de ~0.1 de correctness: el grader a veces descarta fragmentos útiles.
-- **El verificador (citas textuales por afirmación)** no revisó ninguna respuesta del set, porque
-  el pipeline previo ya produce respuestas fieles. En pruebas con errores inyectados (régimen
-  especial presentado como regla general, SUNAT vs. SUNAFIL) sí los detecta y corrige: funciona
-  como red de seguridad por +2 s y +$0.0008 por consulta.
-- **Small-to-big no aporta**: los artículos promedian ~1.5 chunks, así que el padre ≈ el hijo.
-- **Ruido:** con query rewrite (temperatura 0.3) hay variación de ~0.03 entre corridas, así que
-  diferencias menores no son concluyentes.
+- **La búsqueda simple ya era fuerte** (hit@5 0.95): cortar por artículo y anteponer
+  `norma > capítulo > artículo` a cada fragmento resuelve buena parte del problema.
+- **Reranker + reformulación es lo que más aporta:** hit@5 llega a 1.00 y las abstenciones
+  indebidas bajan de 4.0% a 1.3%.
+- **En preguntas que cruzan dos artículos, las técnicas restan:** el recall@5 baja de 0.93 a
+  0.86. Son 14 preguntas, así que equivale a dos artículos menos.
+- **Grader y verificador compran seguridad, no nota:** suben la abstención correcta de 14 a 15 de 16 y
+  corrigen afirmaciones sin sustento, a cambio de ~5 s y algo de correctness.
+- **Lo que no funcionó, y quedó apagado:** la búsqueda híbrida con BM25 (hit@1 baja de 0.87 a
+  0.74 aun con peso bajo), small-to-big (los artículos ya caben en ~1.5 fragmentos) y el grafo de
+  referencias entre artículos (459 aristas, cero mejora en retrieval).
+- **Ruido:** dos corridas iguales varían ~0.03; diferencias menores no son concluyentes.
 
-**Presets** (`app/core/config.py`):
-- `rapido`: ctx + rerank. ~3 s y $0.0026 por consulta.
-- `seguro` (por defecto): ctx + rerank + query rewrite + CRAG + verificador. ~10 s y $0.005 por consulta.
+## Vigencia: el error que las métricas no veían
 
-Costo total de construir el proyecto hasta aquí (ingesta, contextualización y todas las
-evaluaciones): **≈ $5 USD**.
+La fuente oficial de la Ley MYPE trae dos leyes: el TUO de 2013 y la Ley 32353, que **todavía no
+rige** porque su reglamento no se ha publicado. El sistema citaba la segunda como si estuviera
+vigente, con 100% de fidelidad: el verificador compara la respuesta con el texto, no con el
+calendario. El propio examen daba esas respuestas por buenas.
+
+Ahora la vigencia es un dato de cada artículo ([curation.py](backend/app/ingestion/curation.py)): 91
+artículos pendientes y 20 versiones reemplazadas del Código Tributario quedan fuera de la búsqueda,
+salvo que se pregunte por ellos, y entonces la respuesta avisa que no rigen. La lista se revisa a mano.
+
+## Seguridad y costo
+
+- **Guardas de entrada:** DNI, RUC, correos y celulares se ocultan antes de llegar a cualquier modelo.
+  Un clasificador frena inyecciones y temas ajenos: 32 de 32 casos en
+  [adversarial_set.jsonl](eval/adversarial_set.jsonl), un set pequeño y propio.
+- **Tope de gasto:** 20 consultas por IP cada 10 minutos y $1 al día, con una sola instancia.
+- **Sin llaves en el repo:** secretos en Secret Manager y deploy con Workload Identity Federation.
+- **Costo:** ~$0.005 por consulta. Construir y evaluar todo el proyecto costó ~$9.
+
+## Decisiones
+
+- **Sin LangGraph.** El flujo es lineal con un reintento; en Python directo se lee y se prueba mejor.
+- **Un solo servicio en Cloud Run.** La API sirve también el frontend: una URL, sin CORS, escala a cero.
+- **Evaluación propia.** Las métricas son pocas y conviene ver cómo se calculan; el juez es un LLM.
+- **El deploy depende del CI**, y después de publicar corre 5 preguntas reales contra producción
+  ([smoke.py](eval/smoke.py)).
 
 ## Stack
 
-- **LLMs:** Gemini en Vertex AI. `gemini-3.5-flash-lite` genera, juzga y verifica; `gemini-3.1-flash-lite` hace las tareas auxiliares (contexto por chunk, grader, query rewrite).
-- **Embeddings y reranking:** `gemini-embedding-001` (768 dims, MRL) + Vertex AI Ranking API
-- **Vector DB:** Qdrant Cloud, plan gratis. Named vectors `dense`, `bm25`, `dense_ctx` y `bm25_ctx`, más una colección de artículos completos.
-- **Backend:** Python 3.12 (uv). El pipeline es Python explícito con feature flags; no hace falta framework de orquestación para un flujo lineal con un reintento.
-- **Frontend:** Next.js 16 + TypeScript + Tailwind, exportado estático y servido por la misma API
-- **Infra:** un solo servicio en Cloud Run (escala a cero), Secret Manager, Artifact Registry y deploy desde GitHub Actions con Workload Identity Federation (sin llaves JSON). Setup reproducible en `infra/setup.sh`
-- **Evaluación:** golden set propio + métricas de retrieval + LLM-as-judge (correctness, faithfulness, abstención)
+Python 3.12 (uv) · FastAPI · Gemini 3.5 y 3.1 Flash-Lite, `gemini-embedding-001` y Ranking API en
+Vertex AI · Qdrant Cloud · Next.js 16, TypeScript y Tailwind · Cloud Run · GitHub Actions
 
-## Técnicas (cada una activable por flag)
+## Correrlo
 
-| Técnica | Flag |
-|---|---|
-| Búsqueda híbrida (dense + BM25, RRF) | `hybrid_search` |
-| Contextual retrieval (contexto generado por chunk) | `contextual_chunks` |
-| Reranking | `rerank` |
-| Multi-query + HyDE | `query_rewrite` |
-| Corrective RAG (grader de relevancia) | `crag` |
-| Verificación de fidelidad | `verifier` |
-| Small-to-big (chunk → artículo padre) | `small_to_big` |
+```bash
+cd backend && cp ../.env.example .env      # completar QDRANT_URL y QDRANT_API_KEY
+uv sync
+uv run python -m app.ingestion.cli parse   # PDFs en data/raw → artículos y fragmentos
+uv run python -m app.ingestion.cli contextualize && uv run python -m app.ingestion.cli index
+uv run python -m app.ingestion.cli curate  # vigencia y nombres (repetible, sin costo)
+uv run uvicorn app.api.main:app --port 8077
+```
+
+**Como herramienta de otro asistente (MCP):** `uv run --group mcp python -m app.mcp_server` expone
+`buscar_normativa`, `obtener_articulo` y `consultar` por stdio, para cualquier cliente MCP.
 
 ## Estructura
 
 ```
-backend/   API, ingesta, retrieval y generación (Python 3.12, uv)
-frontend/  UI en Next.js + TypeScript
-eval/      golden set, scripts de evaluación y reportes
-data/      definición de fuentes (los documentos viven en GCS)
+backend/   API, ingesta, retrieval, generación y servidor MCP
+frontend/  interfaz web
+eval/      preguntas de examen, reportes y smoke eval
+data/      lista de fuentes (los PDFs viven en Cloud Storage)
 infra/     setup de GCP
 ```
+
+Información referencial: no reemplaza la asesoría legal.

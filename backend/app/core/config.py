@@ -21,6 +21,8 @@ class PipelineFlags(BaseModel):
     crag: bool = False  # grader de relevancia + reintento
     verifier: bool = False  # verificación de fidelidad (Self-RAG)
     small_to_big: bool = False  # expandir al artículo padre
+    ref_graph: bool = False  # sumar artículos citados por los mejores resultados (1 salto)
+    guardrails: bool = False  # clasificador de inyección / fuera de tema
 
 
 class Settings(BaseSettings):
@@ -51,12 +53,13 @@ class Settings(BaseSettings):
     top_k_retrieve: int = 30
     top_k_final: int = 6
     rrf_k: int = 60  # constante de la fusión RRF
+    ref_graph_max: int = 10  # máximo de artículos citados que se suman
 
     # API pública (demo): CORS y protecciones de costo
     cors_origins: list[str] = ["http://localhost:3000"]
     rate_limit_requests: int = 20  # consultas por IP...
     rate_limit_window_s: int = 600  # ...cada 10 minutos
-    daily_budget_usd: float = 1.0  # tope de gasto diario de la demo
+    daily_budget_usd: float = 1.0  # tope diario; vale porque hay una sola instancia
 
     # Preset por defecto elegido con el ablation (ver README): máxima seguridad para un dominio
     # legal. small_to_big no aportó (los artículos ya caben en ~1.5 chunks) y se deja apagado.
@@ -70,7 +73,12 @@ PRESETS: dict[str, PipelineFlags] = {
     "baseline": PipelineFlags(),
     "rapido": PipelineFlags(contextual_chunks=True, rerank=True),
     "seguro": PipelineFlags(
-        contextual_chunks=True, rerank=True, query_rewrite=True, crag=True, verifier=True
+        contextual_chunks=True,
+        rerank=True,
+        query_rewrite=True,
+        crag=True,
+        verifier=True,
+        guardrails=True,
     ),
 }
 

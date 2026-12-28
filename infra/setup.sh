@@ -70,13 +70,15 @@ gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" \
 gcloud iam service-accounts add-iam-policy-binding "$DEPLOY_SA" --role=roles/iam.workloadIdentityUser \
   --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository/${GITHUB_REPO}" >/dev/null
 
+# max-instances=1: el límite por IP y el tope de gasto diario viven en memoria; con más
+# instancias cada una llevaría su propia cuenta.
 # --- Primer deploy (los siguientes los hace GitHub Actions) --------------------------------
 IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/rag/app:v1"
 gcloud builds submit --region="$REGION" --tag "$IMAGE" .
 gcloud run deploy rag-normativa --region="$REGION" --image="$IMAGE" \
   --service-account="$RUNTIME_SA" --allow-unauthenticated \
   --memory=1Gi --cpu=1 --concurrency=20 --timeout=120 \
-  --min-instances=0 --max-instances=3 --cpu-boost \
+  --min-instances=0 --max-instances=1 --cpu-boost \
   --set-env-vars="GCP_PROJECT=${PROJECT_ID},QDRANT_URL=${QDRANT_URL},QDRANT_COLLECTION=normativa" \
   --set-secrets="QDRANT_API_KEY=qdrant-api-key:latest"
 

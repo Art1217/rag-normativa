@@ -5,14 +5,15 @@ responderla, cada técnica se activa con un flag y se mide sobre el mismo golden
 
 ## Golden set (`golden_set.jsonl`)
 
-91 preguntas generadas con Gemini a partir de artículos reales y revisadas a mano:
+92 preguntas, casi todas generadas con Gemini a partir de artículos reales, con revisión parcial a mano:
 
 | Tipo | n | Qué mide |
 |---|---|---|
-| `factual` | 47 | Pregunta en lenguaje cotidiano que se responde con un artículo |
-| `multi_hop` | 16 | Requiere dos artículos (típicamente ley + reglamento) |
-| `lexical` | 12 | Usa términos exactos: número de artículo, nombre de la ley, siglas |
-| `unanswerable` | 16 | Tema que no está en el corpus (IGV, AFP, CTS…); lo correcto es abstenerse |
+| `factual` | 48 | Pregunta en lenguaje cotidiano que se responde con un artículo |
+| `multi_hop` | 14 | Requiere dos artículos (típicamente ley + reglamento) |
+| `lexical` | 11 | Usa términos exactos: número de artículo, nombre de la ley, siglas |
+| `unanswerable` | 16 | Tema que no está en el corpus (IGV, AFP, feriados…); lo correcto es abstenerse |
+| `vigencia` | 3 | Pide un texto que no rige hoy; debe responder y avisarlo |
 
 Cada pregunta trae:
 - **`gold_parent_ids`:** el/los artículo(s) de origen.
@@ -21,7 +22,7 @@ Cada pregunta trae:
 Para que el set sea creíble:
 - **Preguntas sin respuesta validadas:** solo entraron si un juez confirmó que los 8 fragmentos más cercanos no las responden.
 - **Revisión manual:** se descartaron preguntas "meta" (p. ej. "¿de cuántos artículos consta el reglamento?") y se corrigieron errores de codificación.
-- **Generación reproducible:** usa una semilla fija (`SEED = 42`).
+- **Corrección por vigencia (28/12/2026):** 8 preguntas daban por buenos artículos de la Ley 32353, que aún no rige. Se corrigieron, así que los números no son comparables con los de versiones anteriores del repo.
 
 ## Métricas
 
@@ -42,8 +43,9 @@ Para que el set sea creíble:
 
 ```bash
 cd backend
-uv run python -m app.evaluation.runner run baseline rerank --retrieval-only   # rápido, ~$0.001
-uv run python -m app.evaluation.runner run baseline full                      # completo
+uv run python -m app.evaluation.runner run baseline +rerank --retrieval-only  # rápido, ~$0.10
+uv run python -m app.evaluation.runner run baseline seguro                    # completo, ~$0.60
+uv run python -m app.evaluation.runner guard                                  # guardas de entrada
 ```
 
 Los reportes agregados quedan en `eval/reports/*.json`; el detalle por pregunta en `eval/runs/`
@@ -53,5 +55,5 @@ Los reportes agregados quedan en `eval/reports/*.json`; el detalle por pregunta 
 
 - **Juez de la misma familia que el generador.** Juez y generador son Gemini, así que hay riesgo de sesgo de auto-preferencia. Las diferencias *entre* configuraciones son más confiables que los valores absolutos.
 - **Preguntas escritas por un LLM.** Son parafraseadas a propósito, lo que favorece a la búsqueda densa. Las preguntas `lexical` compensan en parte.
-- **Tamaño del set.** Con 75 preguntas con respuesta, una diferencia de ~0.03 en `hit@k` es 2–3 preguntas y puede ser ruido.
+- **Tamaño del set.** Con 76 preguntas con respuesta, una diferencia de ~0.03 en `hit@k` es 2–3 preguntas y puede ser ruido.
 - **Variación entre corridas.** La transformación de query usa temperatura 0.3, así que configuraciones con el mismo retrieval varían ~0.03 entre corridas.

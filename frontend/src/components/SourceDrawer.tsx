@@ -68,6 +68,11 @@ export function SourceDrawer({ source, onClose }: { source: Source | null; onClo
         </div>
 
         <div className="flex-1 space-y-6 overflow-y-auto p-5">
+          {source.nota_vigencia && (
+            <p className="rounded-xl border-2 border-ink bg-letrero px-4 py-3 text-[15px] font-semibold">
+              {source.nota_vigencia}
+            </p>
+          )}
           {source.context && (
             <div className="cinta relative rotate-[0.8deg] bg-postit px-4 pt-5 pb-4 shadow-[0_8px_18px_rgb(29_20_51/0.15)]">
               <p className="mb-1 text-xs font-extrabold tracking-wider text-[#6B4A00] uppercase">Nota del indexador</p>

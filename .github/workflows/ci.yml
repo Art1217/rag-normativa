@@ -1,9 +1,11 @@
-name: CI
+name: CI/CD
 
 on:
   pull_request:
   push:
     branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,8 +18,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "0.13.10"
           enable-cache: true
@@ -33,8 +35,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -44,3 +46,46 @@ jobs:
       # El build genera los tipos de rutas (LayoutProps, etc.); tsc va después.
       - run: npm run build
       - run: npx tsc --noEmit
+
+  deploy:
+    name: Deploy (Cloud Run)
+    needs: [backend, frontend] # solo se publica si todo lo anterior pasó
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # Un solo deploy a la vez; si llega otro push, se cancela el anterior.
+    concurrency:
+      group: deploy
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      id-token: write # token OIDC para Workload Identity Federation (sin llaves JSON)
+    env:
+      REGION: us-central1
+      SERVICE: rag-normativa
+      IMAGE: us-central1-docker.pkg.dev/rag-normativa-2911/rag/app
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/255557754065/locations/global/workloadIdentityPools/github/providers/github-oidc
+          service_account: rag-deployer@rag-normativa-2911.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          project_id: rag-normativa-2911
+
+      - name: Build & push
+        run: |
+          gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+          docker build -t ${IMAGE}:${GITHUB_SHA} -t ${IMAGE}:latest .
+          docker push --all-tags ${IMAGE}
+
+      - name: Deploy
+        run: gcloud run deploy ${SERVICE} --image ${IMAGE}:${GITHUB_SHA} --region ${REGION} --quiet
+
+      - name: Smoke eval (preguntas reales contra producción)
+        run: |
+          URL=$(gcloud run services describe ${SERVICE} --region ${REGION} --format='value(status.url)')
+          curl -fsS -o /dev/null "${URL}/"
+          python3 eval/smoke.py "${URL}"

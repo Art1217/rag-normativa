@@ -18,6 +18,7 @@ from statistics import mean
 import yaml
 
 from app.ingestion.chunking import chunk_articles, split_articles
+from app.ingestion.curation import curar
 from app.ingestion.models import Article, Chunk, Source
 from app.ingestion.parsers import parse_pdf
 
@@ -116,6 +117,8 @@ def cmd_index(args: argparse.Namespace) -> None:
             continue
         chunks: list[Chunk] = load_jsonl(PARSED / f"{src.id}.chunks.jsonl", Chunk)
         articles: list[Article] = load_jsonl(PARSED / f"{src.id}.articles.jsonl", Article)
+        chunks = [c.model_copy(update=curar(c.parent_id, c.norma)) for c in chunks]
+        articles = [a.model_copy(update=curar(a.article_id, a.norma)) for a in articles]
         with_ctx = any(c.context for c in chunks)
         n = index_chunks(chunks, with_context=with_ctx)
         index_articles(articles)
@@ -127,6 +130,35 @@ def cmd_index(args: argparse.Namespace) -> None:
     print(tracker.report())
 
 
+def cmd_curate(args: argparse.Namespace) -> None:
+    """Aplica curation.py sobre lo ya indexado: solo cambia metadatos, no recalcula embeddings."""
+    from collections import Counter, defaultdict
+
+    from app.ingestion.indexer import curate_payloads
+
+    grupos: dict[tuple, list[str]] = defaultdict(list)
+    for src in load_sources(Path(args.sources)):
+        for a in load_jsonl(PARSED / f"{src.id}.articles.jsonl", Article):
+            c = curar(a.article_id, a.norma)
+            grupos[(c["norma"], c["estado"], c["nota_vigencia"])].append(a.article_id)
+    for (norma, estado, nota), ids in grupos.items():
+        curate_payloads(ids, {"norma": norma, "estado": estado, "nota_vigencia": nota})
+    print(Counter({}) + sum((Counter({e: len(i)}) for (_, e, _), i in grupos.items()), Counter()))
+
+
+def cmd_refs(args: argparse.Namespace) -> None:
+    from app.graph_refs.extract import build_graph, save_graph
+
+    articles = [
+        a.model_copy(update=curar(a.article_id, a.norma))
+        for src in load_sources(Path(args.sources))
+        for a in load_jsonl(PARSED / f"{src.id}.articles.jsonl", Article)
+    ]
+    graph = build_graph(articles)
+    save_graph(graph)
+    print(f"{len(graph)} artículos citan a otros; {sum(map(len, graph.values()))} referencias")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="ingestion")
     parser.add_argument("--sources", default=str(DATA / "sources.yaml"))
@@ -135,6 +167,10 @@ def main() -> None:
     p_ctx = sub.add_parser("contextualize", help="genera contexto por chunk con un LLM")
     p_ctx.add_argument("--only", help="solo este doc_id")
     p_ctx.set_defaults(func=cmd_contextualize)
+    sub.add_parser("curate", help="actualiza vigencia y nombres en Qdrant").set_defaults(
+        func=cmd_curate
+    )
+    sub.add_parser("refs", help="construye el grafo de referencias").set_defaults(func=cmd_refs)
     p_index = sub.add_parser("index")
     p_index.add_argument("--recreate", action="store_true", help="borra y recrea las colecciones")
     p_index.add_argument("--only", help="indexar solo este doc_id")

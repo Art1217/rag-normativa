@@ -21,8 +21,8 @@ const CAT_STYLE: Record<Cat, { band: string; chip: string }> = {
   General: { band: "bg-ink border-b-[3px] border-letrero", chip: "bg-[#ECE7F5] text-[#3B2F5C]" },
 };
 const NORMAS: { name: string; ref: string; cat: Cat; n: number }[] = [
-  { name: "Código Tributario", ref: "TUO · D.S. 133-2013-EF", cat: "Tributario", n: 280 },
-  { name: "Ley MYPE", ref: "TUO · D.S. 013-2013-PRODUCE", cat: "Empresa", n: 186 },
+  { name: "Código Tributario", ref: "TUO · D.S. 133-2013-EF", cat: "Tributario", n: 260 },
+  { name: "Ley MYPE", ref: "TUO · D.S. 013-2013-PRODUCE", cat: "Empresa", n: 86 },
   { name: "Seguridad y Salud en el Trabajo", ref: "Ley 29783 + reglamento", cat: "Laboral", n: 223 },
   { name: "Teletrabajo", ref: "Ley 31572 + reglamento", cat: "Laboral", n: 88 },
   { name: "Inspección del Trabajo", ref: "Ley 28806 + reglamento", cat: "Laboral", n: 111 },
@@ -33,7 +33,7 @@ const NORMAS: { name: string; ref: string; cat: Cat; n: number }[] = [
 
 const PASOS = [
   { n: "01", color: "text-toldo", t: "Entiende tu pregunta", d: "La reformula en lenguaje legal y en palabras de la calle, para no perderse ningún artículo." },
-  { n: "02", color: "text-[#B84A00]", t: "Busca en el anaquel", d: "Revisa los 1,368 artículos y ordena los 30 mejores por relevancia real." },
+  { n: "02", color: "text-[#B84A00]", t: "Busca en el anaquel", d: "Revisa más de 1,200 artículos vigentes y ordena los 30 mejores por relevancia real." },
   { n: "03", color: "text-ok", t: "Descarta lo que no sirve", d: "Un revisor separa lo que de verdad responde. Si nada sirve, te dice «no lo encontré»." },
   { n: "04", color: "text-[#0A6F87]", t: "Firma con sello", d: "Cada afirmación lleva su cita textual. Lo que no tiene sustento, se corrige." },
 ];
@@ -130,10 +130,10 @@ export function Landing({ askBox, onAsk }: { askBox: ReactNode; onAsk: (q: strin
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="text-[13px] font-bold tracking-[0.15em] text-letrero uppercase">En el anaquel</span>
-              <h2 className="mt-1.5 font-display text-3xl sm:text-[40px]">8 NORMAS, TEXTO ACTUALIZADO</h2>
+              <h2 className="mt-1.5 font-display text-3xl sm:text-[40px]">8 NORMAS, SOLO LO VIGENTE</h2>
             </div>
             <p className="max-w-[420px] text-base leading-relaxed text-[#CFC6E0]">
-              Textos consolidados de El Peruano y SUNAT: 1,368 artículos leídos uno por uno.
+              Más de 1,200 artículos de las ediciones consolidadas de El Peruano y SUNAT. Lo que ya no rige, o todavía no, se separa.
             </p>
           </div>
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

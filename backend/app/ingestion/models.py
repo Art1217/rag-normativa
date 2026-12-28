@@ -40,6 +40,8 @@ class Article(BaseModel):
     text: str
     page_start: int
     page_end: int
+    estado: str = "vigente"  # ver curation.py
+    nota_vigencia: str = ""
 
     @property
     def article_id(self) -> str:
@@ -64,6 +66,8 @@ class Chunk(BaseModel):
     page_end: int
     chunk_index: int
     n_chunks: int
+    estado: str = "vigente"  # ver curation.py
+    nota_vigencia: str = ""
 
     @property
     def content_hash(self) -> str:

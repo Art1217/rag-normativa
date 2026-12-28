@@ -20,6 +20,11 @@ export function FuenteTag({ source, onClick }: { source: Source; onClick: () => 
           {source.title ? ` · ${source.title}` : ""}
         </strong>
         <span className="truncate text-xs text-muted">
+          {source.nota_vigencia && (
+            <span className="mr-1.5 rounded bg-letrero px-1.5 py-0.5 font-bold text-ink">
+              {source.estado === "pendiente" ? "Aún no rige" : "Texto anterior"}
+            </span>
+          )}
           {source.norma} · {pages}
         </span>
       </span>

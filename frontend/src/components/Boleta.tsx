@@ -17,6 +17,14 @@ export type RunState = {
 
 function lineText(stage: StageName, ev: StageEvent | undefined): string {
   switch (stage) {
+    case "guardrails":
+      return ev?.ocultos?.length
+        ? `Tapé tus datos personales (${ev.ocultos.join(", ")})`
+        : ev?.categoria && ev.categoria !== "ok"
+          ? "Esa consulta no es de esta bodega"
+          : "Revisé que la consulta sea del rubro";
+    case "ref_graph":
+      return `Seguí ${ev?.n ?? 0} artículos citados`;
     case "condense":
       return "Entendí el contexto de la conversación";
     case "query_rewrite":

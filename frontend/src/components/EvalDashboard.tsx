@@ -32,6 +32,7 @@ const NAMES: Record<string, string> = {
   "+crag": "+ Revisor (CRAG)",
   "+small_to_big": "+ Artículo completo",
   full: "+ Verificador (todo)",
+  seguro: "Lo que usa la web",
 };
 
 const NOTAS = [
@@ -47,21 +48,21 @@ const NOTAS = [
     ink: "text-[#4A0F2B]",
     rot: "rotate-1",
     t: "La búsqueda por palabras restó",
-    d: "BM25 acertó el 48% en primer lugar contra el 87% de la búsqueda por significado. Medir antes de copiar «buenas prácticas».",
+    d: "Mezclar BM25 bajó el acierto en primer lugar de 87% a 74%. Medir antes de copiar «buenas prácticas».",
   },
   {
     bg: "bg-[#CDEFDD]",
     ink: "text-[#0B3A27]",
     rot: "-rotate-[0.6deg]",
     t: "Reordenar y reformular, las estrellas",
-    d: "El artículo correcto llega casi siempre, y el «no encontré» por error baja de 5.3% a 1.3%.",
+    d: "El artículo correcto llega casi siempre, y el «no encontré» por error baja de 4.0% a 1.3%.",
   },
   {
     bg: "bg-[#CFEFF7]",
     ink: "text-[#0B3A47]",
     rot: "rotate-[1.4deg]",
-    t: "El revisor no deja pasar nada",
-    d: "Con CRAG dice «no lo encontré» en el 100% de las preguntas que no tienen respuesta en las normas.",
+    t: "El revisor da seguridad, no nota",
+    d: "Con CRAG dice «no lo encontré» en 15 de las 16 preguntas sin respuesta (antes, 14), a cambio de más tiempo.",
   },
 ];
 
@@ -97,14 +98,14 @@ export function EvalDashboard() {
             <span className="text-[13px] font-bold tracking-[0.15em] text-toldo uppercase">El cuaderno de cuentas</span>
             <h1 className="font-display text-4xl leading-none sm:text-[54px]">¿CUÁNTO SUMA CADA TÉCNICA?</h1>
             <p className="text-lg leading-relaxed text-ink-2">
-              91 preguntas de examen: 47 del día a día, 16 que cruzan ley y reglamento, 12 con términos
-              exactos y 16 que <strong className="text-ink">no</strong> tienen respuesta en las normas.
-              Cada fila suma una técnica a la anterior.
+              92 preguntas de examen: 48 del día a día, 14 que cruzan dos artículos, 11 con términos
+              exactos, 3 sobre textos no vigentes y 16 que <strong className="text-ink">no</strong> tienen respuesta en las normas.
+              Cada fila suma una técnica a la anterior; la última es la que usa esta web.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Stat value="91" label="preguntas" />
-            <Stat value="7" label="configuraciones" />
+            <Stat value="92" label="preguntas" />
+            <Stat value="8" label="configuraciones" />
             <Stat value={`S/ ${(totalCost * USD_PEN).toFixed(2)}`} label="costo de evaluar todo" highlight />
           </div>
         </div>
@@ -148,7 +149,7 @@ export function EvalDashboard() {
                 </thead>
                 <tbody className="text-right font-mono">
                   {data.order.map((cfg) => {
-                    const last = cfg === "full";
+                    const last = cfg === "seguro";
                     return (
                       <tr key={cfg} className={`border-b border-dashed border-line last:border-0 ${last ? "bg-toldo-soft" : ""}`}>
                         <th scope="row" className={`px-4 py-3 text-left font-sans font-bold ${last ? "text-toldo-dark" : ""}`}>

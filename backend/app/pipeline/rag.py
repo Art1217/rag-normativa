@@ -46,7 +46,8 @@ class RAGResult:
 
 def _chunk_block(hit: Hit) -> tuple[str, str]:
     chunk = Chunk.model_validate(hit.payload)
-    return chunk.header(), chunk.text
+    aviso = f"[AVISO DE VIGENCIA: {chunk.nota_vigencia}]\n" if chunk.nota_vigencia else ""
+    return aviso + chunk.header(), chunk.text
 
 
 def _parent_blocks(hits: list[Hit]) -> tuple[list[Hit], list[tuple[str, str]]]:
@@ -89,6 +90,8 @@ def source_view(n: int, hit: Hit, text: str) -> dict:
         "context": p.get("context", ""),
         "text": text,
         "score": round(hit.score, 4),
+        "estado": p.get("estado", "vigente"),
+        "nota_vigencia": p.get("nota_vigencia", ""),
     }
 
 
@@ -125,6 +128,23 @@ def answer_events(
     flags = flags or s.flags
     trace: dict = {"flags": flags.model_dump()}
     original_question = question
+
+    # --- Guardas: ocultar datos personales y frenar inyecciones / temas ajenos ------------
+    from app.guardrails.checks import check_input, mask_pii
+
+    question, ocultos = mask_pii(question)
+    history = [{**m, "content": mask_pii(m["content"])[0]} for m in history or []]
+    if flags.guardrails:
+        yield stage("guardrails", "start")
+    t0 = time.perf_counter()
+    guard = check_input(question, use_classifier=flags.guardrails)
+    trace["guardrails"] = {"categoria": guard.categoria, "metodo": guard.metodo, "ocultos": ocultos}
+    if flags.guardrails:
+        yield stage("guardrails", "done", ms=_ms(t0), categoria=guard.categoria, ocultos=ocultos)
+    if guard.mensaje:
+        yield {"type": "sources", "sources": []}
+        yield {"type": "answer", "answer": guard.mensaje, "revised": False, "blocked": True}
+        return RAGResult(original_question, guard.mensaje, [], [], trace=trace)
 
     if history:
         yield stage("condense", "start")

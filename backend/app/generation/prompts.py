@@ -10,7 +10,10 @@ Reglas:
    "No encontré esta información en las normas disponibles."
    No uses conocimiento externo ni supongas.
 4. Sé claro y directo, en español sencillo. Menciona la norma y el artículo cuando ayude.
-5. No des asesoría legal personalizada; explica lo que dice la norma."""
+5. Si un fragmento trae un AVISO DE VIGENCIA, explica en la primera frase y con tus palabras que ese \
+texto no rige hoy y cuál se aplica (sin mencionar la palabra AVISO). Si te preguntan justamente por ese \
+texto (qué decía antes, o qué dirá la ley nueva), respóndelo con ese fragmento.
+6. No des asesoría legal personalizada; explica lo que dice la norma."""
 
 NOT_FOUND = "No encontré esta información en las normas disponibles."
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import threading
 import time
 from collections import defaultdict, deque
@@ -33,6 +34,7 @@ from app.llm.vertex import track_request
 from app.pipeline.rag import answer_events
 from app.retrieval.hybrid import fetch_articles
 
+log = logging.getLogger("rag")
 ROOT = Path(__file__).resolve().parents[3]  # raíz del repo (en el contenedor: /app)
 REPORTS_DIR = ROOT / "eval" / "reports"
 STATIC_DIR = ROOT / "frontend" / "out"  # build estático de Next.js
@@ -81,6 +83,14 @@ class _Guard:
 guard = _Guard()
 
 
+def client_ip(request: Request) -> str:
+    """Cloud Run agrega la IP real AL FINAL de X-Forwarded-For. Lo anterior lo escribe el cliente:
+    usar el primer valor permitiría evadir el límite inventando una IP distinta cada vez."""
+    if xff := request.headers.get("x-forwarded-for"):
+        return xff.split(",")[-1].strip()
+    return request.client.host if request.client else "?"
+
+
 # --- Modelos ---------------------------------------------------------------------------------
 class Message(BaseModel):
     role: Literal["user", "assistant"]
@@ -107,8 +117,7 @@ def presets() -> dict:
 
 @app.post("/api/chat")
 async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
-    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?")
-    guard.check(ip.split(",")[0].strip())
+    guard.check(client_ip(request))
     flags = req.flags or PRESETS[req.preset or "seguro"]
     history = [m.model_dump() for m in req.history]
 
@@ -122,12 +131,12 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         # Todo el pipeline corre en UN hilo: así el tracker de costo del request (ContextVar)
         # sigue vigente de principio a fin.
         t0 = time.perf_counter()
+        cost = None
         try:
             with track_request() as cost:
                 for ev in answer_events(req.question, flags, history=history, stream=True):
                     put(ev)
                 usd = cost.cost()
-            guard.add_cost(usd)
             put(
                 {
                     "type": "done",
@@ -136,9 +145,12 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
                     "flags": flags.model_dump(),
                 }
             )
-        except Exception as e:  # el cliente recibe un evento de error en vez de un corte mudo
-            put({"type": "error", "message": f"{type(e).__name__}: {e}"[:300]})
+        except Exception:  # el cliente recibe un aviso genérico; el detalle queda en los logs
+            log.exception("Falló la consulta")
+            put({"type": "error", "message": "no pude completar la consulta. Intenta de nuevo."})
         finally:
+            # También si falló a medias: lo gastado cuenta para el tope diario.
+            guard.add_cost(cost.cost() if cost else 0.0)
             put(None)
 
     threading.Thread(target=worker, daemon=True).start()
@@ -165,6 +177,7 @@ def article(article_id: str) -> dict:
 @app.get("/api/eval/reports")
 def eval_reports() -> dict:
     order = ["baseline", "+ctx", "+rerank", "+query_rewrite", "+crag", "+small_to_big", "full"]
+    order.append("seguro")  # lo que usa la web
     out: dict[str, dict] = {}
     for name in order + ["hybrid", "hybrid_w03"]:
         f = REPORTS_DIR / f"{name}.json"

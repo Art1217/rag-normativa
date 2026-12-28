@@ -32,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               Información referencial basada en el texto de las normas. No reemplaza la asesoría
               legal.
             </span>
-            <span>Hecho en Perú · Normas actualizadas a 2026</span>
+            <span>Hecho en Perú · Textos de El Peruano y SUNAT</span>
           </div>
           <div aria-hidden="true" className="manta h-[14px]" />
         </footer>

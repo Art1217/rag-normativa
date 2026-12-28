@@ -17,13 +17,17 @@ export type Flags = {
   crag: boolean;
   verifier: boolean;
   small_to_big: boolean;
+  ref_graph: boolean;
+  guardrails: boolean;
 };
 
 export type StageName =
+  | "guardrails"
   | "condense"
   | "query_rewrite"
   | "retrieval"
   | "rerank"
+  | "ref_graph"
   | "crag"
   | "generation"
   | "verifier";
@@ -43,6 +47,8 @@ export type Source = {
   context: string;
   text: string;
   score: number;
+  estado: "vigente" | "pendiente" | "reemplazado";
+  nota_vigencia: string;
 };
 
 export type Grade = { chunk_id: string; label: string; relevant: boolean };
@@ -64,13 +70,16 @@ export type StageEvent = {
   confidence?: number;
   unsupported?: string[];
   revised?: boolean;
+  categoria?: "ok" | "inyeccion" | "fuera_de_tema";
+  ocultos?: string[];
+  added?: string[];
 };
 
 export type ChatEvent =
   | StageEvent
   | { type: "sources"; sources: Source[] }
   | { type: "token"; text: string }
-  | { type: "answer"; answer: string; revised: boolean; confidence?: number | null }
+  | { type: "answer"; answer: string; revised: boolean; confidence?: number | null; blocked?: boolean }
   | { type: "done"; cost_usd: number; total_ms: number; flags: Flags }
   | { type: "error"; message: string };
 

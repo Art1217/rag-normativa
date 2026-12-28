@@ -139,3 +139,16 @@ def index_articles(articles: list[Article]) -> int:
         ]
         client.upsert(articles_collection(), points=points, wait=True)
     return len(articles)
+
+
+def curate_payloads(article_ids: list[str], payload: dict[str, str]) -> None:
+    """Cambia metadatos (norma, vigencia) de los artículos y de todos sus chunks."""
+    client = qdrant()
+    chunks = get_settings().qdrant_collection
+    client.create_payload_index(chunks, "estado", models.PayloadSchemaType.KEYWORD)
+    for coleccion, campo in ((chunks, "parent_id"), (articles_collection(), "article_id")):
+        for ids in _batches(article_ids, 200):
+            condicion = models.FieldCondition(key=campo, match=models.MatchAny(any=ids))
+            client.set_payload(
+                coleccion, payload=payload, points=models.Filter(must=[condicion]), wait=True
+            )

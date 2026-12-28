@@ -34,7 +34,7 @@ export function shortNorma(src: Pick<Source, "norma" | "doc_title">): string {
 }
 
 export const PRESET_INFO: Record<PresetName, { label: string; hint: string }> = {
-  seguro: { label: "Bien revisado", hint: "Todas las técnicas: reformula, reordena, revisa y verifica · ~10 s" },
+  seguro: { label: "Bien revisado", hint: "Reformula, reordena, revisa y verifica · ~10 s" },
   rapido: { label: "Al toque", hint: "Contexto + reordenamiento · ~3 s" },
   baseline: { label: "Básico", hint: "Búsqueda simple, sin revisión · ~2 s" },
 };
@@ -42,10 +42,12 @@ export const PRESET_INFO: Record<PresetName, { label: string; hint: string }> = 
 export const PRESET_ORDER: PresetName[] = ["seguro", "rapido", "baseline"];
 
 const STAGE_ORDER: StageName[] = [
+  "guardrails",
   "condense",
   "query_rewrite",
   "retrieval",
   "rerank",
+  "ref_graph",
   "crag",
   "generation",
   "verifier",

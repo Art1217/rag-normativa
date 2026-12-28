@@ -27,6 +27,7 @@ type Assistant = {
   expected: StageName[];
   confidence?: number | null;
   revised?: boolean;
+  blocked?: boolean;
   error?: string;
   pending: boolean;
 };
@@ -37,7 +38,7 @@ const NOT_FOUND = "no encontré";
 const FALLBACK_FLAGS: Record<PresetName, Flags> = {
   baseline: flags({}),
   rapido: flags({ contextual_chunks: true, rerank: true }),
-  seguro: flags({ contextual_chunks: true, rerank: true, query_rewrite: true, crag: true, verifier: true }),
+  seguro: flags({ contextual_chunks: true, rerank: true, query_rewrite: true, crag: true, verifier: true, guardrails: true }),
 };
 
 function flags(on: Partial<Flags>): Flags {
@@ -50,11 +51,15 @@ function flags(on: Partial<Flags>): Flags {
     crag: false,
     verifier: false,
     small_to_big: false,
+    ref_graph: false,
+    guardrails: false,
     ...on,
   };
 }
 
 const THINKING: Record<StageName, string> = {
+  guardrails: "Leyendo tu consulta…",
+  ref_graph: "Siguiendo los artículos citados…",
   condense: "Entendiendo de qué venimos hablando…",
   query_rewrite: "Reformulando tu pregunta…",
   retrieval: "Buscando en el anaquel de normas…",
@@ -112,6 +117,9 @@ export function Chat() {
           m.content = ev.answer;
           m.revised = ev.revised;
           m.confidence = ev.confidence;
+          m.blocked = ev.blocked;
+          // Si se frenó antes de buscar, las etapas que no corrieron no van en la boleta.
+          if (ev.blocked) m.expected = m.expected.filter((s) => m.run.stages[s]);
           break;
         case "done":
           m.run.costUsd = ev.cost_usd;
@@ -302,6 +310,11 @@ function AnswerCard({
             />
           ))}
         </div>
+      )}
+      {!msg.pending && tags.some((s) => s.nota_vigencia) && (
+        <p className="rounded-xl border-2 border-ink bg-letrero px-4 py-3 text-[15px] font-semibold">
+          Ojo con la vigencia: {tags.find((s) => s.nota_vigencia)?.nota_vigencia}
+        </p>
       )}
       {msg.revised && (
         <p className="text-sm text-toldo-dark">

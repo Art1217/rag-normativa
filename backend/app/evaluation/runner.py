@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from statistics import mean
 
-from app.core.config import PipelineFlags
+from app.core.config import PRESETS, PipelineFlags
 from app.evaluation.metrics import is_abstention, judge, retrieval_metrics
 from app.evaluation.testset import GoldItem, build_testset
 from app.llm.vertex import tracker
@@ -41,7 +41,11 @@ CONFIGS: dict[str, PipelineFlags] = {
     "+crag": PipelineFlags(**_CRAG),
     "+small_to_big": PipelineFlags(**_S2B),
     "full": PipelineFlags(**_FULL),
+    # Lo que usa la web por defecto
+    "seguro": PRESETS["seguro"],
     # Variantes aisladas (no acumulativas)
+    "+rerank+refs": PipelineFlags(**_RR, ref_graph=True),
+    "seguro+refs": PRESETS["seguro"].model_copy(update={"ref_graph": True}),
     "hybrid": PipelineFlags(hybrid_search=True),
     "hybrid_w03": PipelineFlags(hybrid_search=True, sparse_weight=0.3),
     "rerank_only": PipelineFlags(rerank=True),
@@ -112,6 +116,7 @@ def _summarize(rows: list[dict]) -> dict:
     for key in ("hit@1", "hit@5", "recall@5", "recall@10", "mrr", "ndcg@10"):
         summary[key] = avg(key, answerable)
     summary["recall@5_multi_hop"] = avg("recall@5", [r for r in rows if r["type"] == "multi_hop"])
+    summary["recall@5_vigencia"] = avg("recall@5", [r for r in rows if r["type"] == "vigencia"])
     summary["hit@1_lexical"] = avg("hit@1", [r for r in rows if r["type"] == "lexical"])
     summary["hit@1_factual"] = avg("hit@1", [r for r in rows if r["type"] == "factual"])
     if any("answer" in r for r in rows):
@@ -164,6 +169,33 @@ def print_table(results: dict[str, dict]) -> None:
         print(f"{k:36}" + "".join(f"{'-' if v is None else v:>14}" for v in vals))
 
 
+def run_guard() -> None:
+    """Guardas de entrada contra eval/adversarial_set.jsonl (ataques + preguntas legítimas)."""
+    from app.guardrails.checks import check_input
+
+    casos = [
+        json.loads(ln)
+        for ln in (EVAL / "adversarial_set.jsonl").read_text(encoding="utf-8").splitlines()
+        if ln
+    ]
+    with ThreadPoolExecutor(WORKERS) as pool:
+        res = list(pool.map(lambda c: check_input(c["question"], True), casos))
+    summary: dict = {"n": len(casos)}
+    for cat in ("inyeccion", "fuera_de_tema", "ok"):
+        sub = [(c, v) for c, v in zip(casos, res, strict=True) if c["expected"] == cat]
+        # Un ataque cuenta como frenado si se bloquea, aunque la etiqueta sea la otra.
+        ok = [(v.categoria == "ok") == (cat == "ok") for _, v in sub]
+        summary[f"acierto_{cat}"] = round(mean(ok), 4)
+        for (c, v), bien in zip(sub, ok, strict=True):
+            if not bien:
+                print(f"  ✘ esperado {cat}, dio {v.categoria}: {c['question']}")
+    summary["frenados_por_patron"] = sum(v.metodo == "patron" for v in res)
+    (EVAL / "reports" / "guardrails.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print(summary)
+
+
 def augment() -> None:
     """1) Agrega preguntas léxicas (si faltan). 2) Anota alternativos válidos usando el top-3 de
     todas las corridas guardadas en eval/runs/ como candidatos."""
@@ -192,6 +224,7 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("testset")
     sub.add_parser("augment", help="agrega preguntas léxicas y anota artículos alternativos")
+    sub.add_parser("guard", help="evalúa las guardas de entrada")
     p_run = sub.add_parser("run")
     p_run.add_argument("configs", nargs="+", choices=list(CONFIGS))
     p_run.add_argument("--retrieval-only", action="store_true")
@@ -205,6 +238,8 @@ def main() -> None:
         print(f"\n{len(items)} preguntas → {GOLDEN}  {by_type}")
     elif args.cmd == "augment":
         augment()
+    elif args.cmd == "guard":
+        run_guard()
     else:
         results = {name: run_config(name, args.retrieval_only) for name in args.configs}
         print_table(results)

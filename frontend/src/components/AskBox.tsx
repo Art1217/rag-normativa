@@ -69,6 +69,7 @@ export function AskBox({
                 key={p}
                 type="button"
                 aria-pressed={on}
+                aria-label={`${PRESET_INFO[p].label}: ${PRESET_INFO[p].hint}`}
                 title={PRESET_INFO[p].hint}
                 onClick={() => onPreset(p)}
                 className={`inline-flex min-h-11 items-center gap-2 rounded-full border-2 px-3.5 text-sm font-bold transition-colors ${

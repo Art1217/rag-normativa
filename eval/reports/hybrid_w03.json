@@ -1,0 +1,32 @@
+{
+  "n": 92,
+  "hit@1": 0.7368,
+  "hit@5": 0.9342,
+  "recall@5": 0.8421,
+  "recall@10": 0.9013,
+  "mrr": 0.8133,
+  "ndcg@10": 0.8096,
+  "recall@5_multi_hop": 0.8571,
+  "recall@5_vigencia": 1.0,
+  "hit@1_lexical": 1.0,
+  "hit@1_factual": 0.6458,
+  "correctness": 4.6216,
+  "faithfulness": 0.9697,
+  "false_abstention_rate": 0.0263,
+  "abstention_accuracy_unanswerable": 0.875,
+  "latency_p50_s": 2.15,
+  "cost_usd": 0.1493,
+  "cost_per_query_usd": 0.00162,
+  "flags": {
+    "hybrid_search": true,
+    "sparse_weight": 0.3,
+    "contextual_chunks": false,
+    "rerank": false,
+    "query_rewrite": false,
+    "crag": false,
+    "verifier": false,
+    "small_to_big": false,
+    "ref_graph": false,
+    "guardrails": false
+  }
+}
