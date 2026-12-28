@@ -1,0 +1,11 @@
+{
+  "n": 12,
+  "agente": {
+    "aciertos": 12,
+    "costo_por_consulta": 0.00206
+  },
+  "seguro": {
+    "aciertos": 3,
+    "costo_por_consulta": 0.00337
+  }
+}

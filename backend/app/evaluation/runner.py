@@ -169,6 +169,48 @@ def print_table(results: dict[str, dict]) -> None:
         print(f"{k:36}" + "".join(f"{'-' if v is None else v:>14}" for v in vals))
 
 
+def run_agent_eval(presets: list[str]) -> None:
+    """Preguntas que piden una cuenta. El resultado correcto se conoce, así que no hace falta juez."""
+    from app.pipeline.rag import answer
+
+    casos = [
+        json.loads(ln)
+        for ln in (EVAL / "agent_set.jsonl").read_text(encoding="utf-8").splitlines()
+        if ln
+    ]
+
+    def bien(c: dict, preset: str) -> tuple[bool, str]:
+        r = answer(c["question"], PRESETS[preset])
+        plano = r.answer.lower().replace(",", "").replace("*", "")
+        esperado = c["expected"]
+        # "!x": no debe aparecer x (p. ej. dar por buena la UIT de otro año)
+        ok = (
+            esperado[1:] not in plano
+            if esperado[0] == "!"
+            else any(e in plano for e in esperado.split("|"))
+        )
+        if c["article"]:
+            ok = ok and c["article"] in [h.parent_id for h in r.context_hits]
+        return ok, r.answer
+
+    out: dict = {"n": len(casos)}
+    for preset in presets:
+        costo = tracker.cost()
+        with ThreadPoolExecutor(WORKERS) as pool:
+            res = list(pool.map(lambda c, p=preset: bien(c, p), casos))
+        out[preset] = {
+            "aciertos": sum(ok for ok, _ in res),
+            "costo_por_consulta": round((tracker.cost() - costo) / len(casos), 5),
+        }
+        for c, (ok, texto) in zip(casos, res, strict=True):
+            if not ok:
+                print(f"  ✘ {preset}: {c['question'][:80]} → {texto[:200]!r}")
+    (EVAL / "reports" / "agent.json").write_text(
+        json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print(out)
+
+
 def run_guard() -> None:
     """Guardas de entrada contra eval/adversarial_set.jsonl (ataques + preguntas legítimas)."""
     from app.guardrails.checks import check_input
@@ -225,6 +267,7 @@ def main() -> None:
     sub.add_parser("testset")
     sub.add_parser("augment", help="agrega preguntas léxicas y anota artículos alternativos")
     sub.add_parser("guard", help="evalúa las guardas de entrada")
+    sub.add_parser("agent", help="evalúa preguntas con cálculos: agente vs. flujo fijo")
     sub.add_parser("feedback", help="descarga las respuestas con 👎 para revisarlas")
     p_run = sub.add_parser("run")
     p_run.add_argument("configs", nargs="+", choices=list(CONFIGS))
@@ -250,6 +293,8 @@ def main() -> None:
             "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in malas), encoding="utf-8"
         )
         print(f"{len(malas)} respuestas con 👎 → {destino}")
+    elif args.cmd == "agent":
+        run_agent_eval(["agente", "seguro"])
     elif args.cmd == "guard":
         run_guard()
     else:

@@ -39,6 +39,7 @@ const NOT_FOUND = "no encontré";
 
 const FALLBACK_FLAGS: Record<PresetName, Flags> = {
   baseline: flags({}),
+  agente: flags({ agent: true, verifier: true, guardrails: true }),
   rapido: flags({ contextual_chunks: true, rerank: true }),
   seguro: flags({ contextual_chunks: true, rerank: true, query_rewrite: true, crag: true, verifier: true, guardrails: true }),
 };
@@ -55,12 +56,14 @@ function flags(on: Partial<Flags>): Flags {
     small_to_big: false,
     ref_graph: false,
     guardrails: false,
+    agent: false,
     ...on,
   };
 }
 
 const THINKING: Record<StageName, string> = {
   guardrails: "Leyendo tu consulta…",
+  agent: "Buscando la regla y sacando la cuenta…",
   ref_graph: "Siguiendo los artículos citados…",
   condense: "Entendiendo de qué venimos hablando…",
   query_rewrite: "Reformulando tu pregunta…",
@@ -139,7 +142,8 @@ export function Chat() {
     });
   }
 
-  async function ask(question: string) {
+  async function ask(question: string, modo: PresetName = preset) {
+    setPreset(modo);
     const q = question.trim();
     if (q.length < 3 || busy) return;
     const history: HistoryMessage[] = messages
@@ -152,7 +156,7 @@ export function Chat() {
       sources: [],
       startedAt: Date.now(),
       number: 120 + count + 1,
-      preset,
+      preset: modo,
     };
     setSelected(messages.length + 1);
     setMessages((prev) => [
@@ -162,13 +166,13 @@ export function Chat() {
         role: "assistant",
         content: "",
         run,
-        expected: expectedStages(presetFlags[preset], history.length > 0),
+        expected: expectedStages(presetFlags[modo], history.length > 0),
         pending: true,
       },
     ]);
     setInput("");
     try {
-      await streamChat({ question: q, preset, history }, onEvent);
+      await streamChat({ question: q, preset: modo, history }, onEvent);
     } catch (e) {
       updateLast((m) => {
         m.error = e instanceof Error ? e.message : "No pude conectarme con el servidor.";

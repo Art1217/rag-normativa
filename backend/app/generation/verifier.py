@@ -36,9 +36,15 @@ class VerifyResult:
 VERIFY_PROMPT = """Verifica una respuesta contra sus fuentes.
 
 Divide la RESPUESTA en afirmaciones fácticas (ignora las citas [n] y las frases de cortesía). \
-Para cada una, supported=true solo si está explícitamente respaldada por los FRAGMENTOS. \
-Si la respuesta presenta como general algo que en los fragmentos solo aplica a un régimen o caso \
-particular, esa afirmación NO está respaldada.
+Para cada afirmación:
+- evidence: copia TEXTUALMENTE la frase de los FRAGMENTOS que la respalda. Si ninguna la respalda, \
+deja evidence vacío.
+- supported: true solo si evidence respalda la afirmación completa y con el mismo alcance. Es false \
+si la afirmación presenta como general algo que solo aplica a un régimen o caso particular; si \
+cambia una condición, plazo, monto o excepción; o si confunde entidades (p. ej. SUNAT y SUNAFIL).
+
+Las líneas RESULTADO DE CALCULADORA y DATOS QUE DIO EL USUARIO, si las hay, también son \
+evidencia válida: una fecha o un monto que coincide con ellas está respaldado.
 
 RESPUESTA:
 {answer}

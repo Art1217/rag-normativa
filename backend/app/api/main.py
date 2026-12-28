@@ -2,7 +2,7 @@
 
 Endpoints:
   GET  /api/health
-  GET  /api/presets                 presets de técnicas (rapido / seguro / baseline)
+  GET  /api/presets                 presets de técnicas (rapido / seguro / agente / baseline)
   POST /api/chat                    respuesta en streaming (Server-Sent Events)
   POST /api/feedback                voto 👍/👎 sobre una respuesta
   GET  /api/articles/{article_id}   artículo completo (al hacer clic en una cita)
@@ -102,7 +102,7 @@ class Message(BaseModel):
 
 class ChatRequest(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
-    preset: Literal["baseline", "rapido", "seguro"] | None = "seguro"
+    preset: Literal["baseline", "rapido", "seguro", "agente"] | None = "seguro"
     flags: PipelineFlags | None = None  # si viene, tiene prioridad sobre el preset
     history: list[Message] = Field(default_factory=list, max_length=10)
 

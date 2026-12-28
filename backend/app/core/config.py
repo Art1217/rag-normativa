@@ -22,6 +22,7 @@ class PipelineFlags(BaseModel):
     verifier: bool = False  # verificación de fidelidad (Self-RAG)
     small_to_big: bool = False  # expandir al artículo padre
     ref_graph: bool = False  # sumar artículos citados por los mejores resultados (1 salto)
+    agent: bool = False  # el modelo elige herramientas (reemplaza al flujo fijo)
     guardrails: bool = False  # clasificador de inyección / fuera de tema
 
 
@@ -77,6 +78,7 @@ class Settings(BaseSettings):
 PRESETS: dict[str, PipelineFlags] = {
     "baseline": PipelineFlags(),
     "rapido": PipelineFlags(contextual_chunks=True, rerank=True),
+    "agente": PipelineFlags(agent=True, verifier=True, guardrails=True),
     "seguro": PipelineFlags(
         contextual_chunks=True,
         rerank=True,

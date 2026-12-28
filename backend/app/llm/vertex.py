@@ -234,3 +234,29 @@ def generate_stream(
             last_usage.thoughts_token_count or 0
         )
         tracker.add(model, last_usage.prompt_token_count or 0, out_tokens)
+
+
+@_retry
+def chat_with_tools(
+    contents: list[types.Content],
+    system: str,
+    declarations: list[types.FunctionDeclaration] | None,
+    *,
+    model: str,
+) -> types.GenerateContentResponse:
+    """Un turno de conversación en el que el modelo puede pedir herramientas."""
+    resp = _client(get_settings().llm_location).models.generate_content(
+        model=model,
+        contents=contents,
+        config=types.GenerateContentConfig(
+            temperature=0.0,
+            max_output_tokens=1500,
+            system_instruction=system,
+            tools=[types.Tool(function_declarations=declarations)] if declarations else None,
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+        ),
+    )
+    if um := resp.usage_metadata:
+        out_tokens = (um.candidates_token_count or 0) + (um.thoughts_token_count or 0)
+        tracker.add(model, um.prompt_token_count or 0, out_tokens)
+    return resp

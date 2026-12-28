@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import type { ReactNode } from "react";
+import type { PresetName } from "@/lib/api";
 import { Sello } from "./Sello";
 
 const EXAMPLES = [
@@ -11,6 +12,9 @@ const EXAMPLES = [
   "¿Cuándo necesito un comité de seguridad y salud en el trabajo?",
   "¿Qué porcentaje del sueldo se aporta a la AFP?",
 ];
+// Pide una cuenta: se responde con el modo agente.
+const EJEMPLO_CUENTA =
+  "SUNAT me notificó una resolución de determinación el 1 de julio de 2026. ¿Hasta cuándo puedo reclamar?";
 
 type Cat = "Tributario" | "Empresa" | "Laboral" | "Datos" | "General";
 const CAT_STYLE: Record<Cat, { band: string; chip: string }> = {
@@ -39,7 +43,13 @@ const PASOS = [
 ];
 
 /** Portada: hero con caja de pregunta + ilustración, anaquel de normas y cómo funciona. */
-export function Landing({ askBox, onAsk }: { askBox: ReactNode; onAsk: (q: string) => void }) {
+export function Landing({
+  askBox,
+  onAsk,
+}: {
+  askBox: ReactNode;
+  onAsk: (q: string, preset?: PresetName) => void;
+}) {
   return (
     <>
       <section className="mx-auto grid w-full max-w-7xl gap-10 overflow-x-clip px-4 pt-10 pb-14 sm:px-8 lg:grid-cols-12 lg:gap-8 lg:pt-14">
@@ -70,11 +80,11 @@ export function Landing({ askBox, onAsk }: { askBox: ReactNode; onAsk: (q: strin
               Lo que más preguntan en el mostrador
             </span>
             <div className="flex flex-wrap gap-2.5">
-              {EXAMPLES.map((q) => (
+              {[...EXAMPLES, EJEMPLO_CUENTA].map((q) => (
                 <button
                   key={q}
                   type="button"
-                  onClick={() => onAsk(q)}
+                  onClick={() => onAsk(q, q === EJEMPLO_CUENTA ? "agente" : undefined)}
                   className="inline-flex min-h-11 items-center gap-2.5 rounded-[6px_18px_18px_6px] border-2 border-ink bg-card py-2 pr-4 pl-2.5 text-left text-[15px] transition-transform hover:-translate-y-0.5 hover:bg-letrero"
                 >
                   <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full border-2 border-ink bg-paper" />

@@ -23,6 +23,8 @@ function lineText(stage: StageName, ev: StageEvent | undefined): string {
         : ev?.categoria && ev.categoria !== "ok"
           ? "Esa consulta no es de esta bodega"
           : "Revisé que la consulta sea del rubro";
+    case "agent":
+      return "Busqué y saqué cuentas";
     case "ref_graph":
       return `Seguí ${ev?.n ?? 0} artículos citados`;
     case "condense":
@@ -80,7 +82,7 @@ export function Boleta({ run, expected }: { run: RunState; expected: StageName[]
                   </span>
                   <span className="shrink-0">{isDone && ev?.ms !== undefined ? secs(ev.ms) : isRunning ? "…" : ""}</span>
                 </div>
-                {isDone && <StageDetail ev={ev} />}
+                {(isDone || stage === "agent") && ev && <StageDetail ev={ev} />}
               </li>
             );
           })}
@@ -123,6 +125,17 @@ function Row({ k, v }: { k: string; v: string }) {
 }
 
 function StageDetail({ ev }: { ev: StageEvent }) {
+  if (ev.stage === "agent" && ev.pasos) {
+    return (
+      <div className="mt-1 ml-5 flex flex-col gap-1 text-xs leading-relaxed text-muted">
+        {ev.pasos.map((p, i) => (
+          <div key={i} className="break-words">
+            {i + 1}. {p.resumen}
+          </div>
+        ))}
+      </div>
+    );
+  }
   if (ev.stage === "condense" && ev.question) {
     return <p className="mt-1 ml-5 text-xs text-muted">“{ev.question}”</p>;
   }

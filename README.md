@@ -37,16 +37,16 @@ es la configuración que usa la demo. Método y limitaciones en [eval/README.md]
 | métrica | baseline | +ctx | +rerank | +query_rewrite | +crag | +small_to_big | full | **web** |
 |---|---|---|---|---|---|---|---|---|
 | hit@1 | 0.868 | 0.855 | **0.908** | **0.908** | 0.895 | **0.908** | 0.895 | 0.895 |
-| hit@5 | 0.947 | 0.974 | 0.974 | **1.000** | 0.987 | **1.000** | 0.987 | 0.987 |
-| recall@5 | 0.908 | 0.901 | 0.921 | **0.947** | 0.934 | **0.947** | **0.947** | 0.934 |
+| hit@5 | 0.947 | 0.974 | 0.974 | **1.000** | 0.987 | **1.000** | 0.987 | **1.000** |
+| recall@5 | 0.908 | 0.901 | 0.921 | **0.947** | 0.934 | **0.947** | **0.947** | **0.947** |
 | recall@5 multi-hop | **0.929** | 0.893 | 0.857 | 0.857 | 0.857 | 0.857 | 0.857 | 0.857 |
-| MRR | 0.908 | 0.909 | 0.938 | 0.947 | 0.936 | **0.949** | 0.936 | 0.936 |
-| correctness (1-5) | 4.75 | 4.72 | 4.77 | **4.89** | 4.74 | 4.86 | 4.80 | 4.78 |
-| faithfulness | 0.975 | 0.971 | 0.980 | 0.986 | 0.984 | 0.984 | 0.980 | **0.991** |
-| abstención indebida | 0.040 | 0.026 | **0.013** | **0.013** | 0.040 | 0.026 | 0.026 | 0.026 |
+| MRR | 0.908 | 0.909 | 0.938 | 0.947 | 0.936 | **0.949** | 0.936 | 0.942 |
+| correctness (1-5) | 4.75 | 4.72 | 4.77 | **4.89** | 4.74 | 4.86 | 4.80 | 4.75 |
+| faithfulness | 0.975 | 0.971 | 0.980 | **0.986** | 0.984 | 0.984 | 0.980 | 0.973 |
+| abstención indebida | 0.040 | 0.026 | 0.013 | 0.013 | 0.040 | 0.026 | 0.026 | **0.000** |
 | abstención correcta | 0.875 | 0.875 | 0.875 | 0.875 | **0.938** | **0.938** | **0.938** | **0.938** |
-| latencia p50 (s) | 2.2 | **2.0** | 2.2 | 5.7 | 7.9 | 7.4 | 9.8 | 10.2 |
-| costo / consulta (USD) | **0.0016** | **0.0016** | 0.0026 | 0.0030 | 0.0034 | 0.0036 | 0.0048 | 0.0046 |
+| latencia p50 (s) | 2.2 | **2.0** | 2.2 | 5.7 | 7.9 | 7.4 | 9.8 | 11.3 |
+| costo / consulta (USD) | **0.0016** | **0.0016** | 0.0026 | 0.0030 | 0.0034 | 0.0036 | 0.0048 | 0.0047 |
 
 **Hallazgos**
 - **La búsqueda simple ya era fuerte** (hit@5 0.95): cortar por artículo y anteponer
@@ -60,6 +60,8 @@ es la configuración que usa la demo. Método y limitaciones en [eval/README.md]
 - **Lo que no funcionó, y quedó apagado:** la búsqueda híbrida con BM25 (hit@1 baja de 0.87 a
   0.74 aun con peso bajo), small-to-big (los artículos ya caben en ~1.5 fragmentos) y el grafo de
   referencias entre artículos (459 aristas, cero mejora en retrieval).
+- **La columna «full» se midió con una versión anterior del verificador**, menos estricta que la que usa
+  la web, así que ambas no son comparables entre sí.
 - **Ruido:** dos corridas iguales varían ~0.03; diferencias menores no son concluyentes.
 
 ## Vigencia: el error que las métricas no veían
@@ -73,6 +75,17 @@ Ahora la vigencia es un dato de cada artículo ([curation.py](backend/app/ingest
 artículos pendientes y 20 versiones reemplazadas del Código Tributario quedan fuera de la búsqueda,
 salvo que se pregunte por ellos, y entonces la respuesta avisa que no rigen. La lista se revisa a mano.
 
+## Agente con herramientas
+
+Hay preguntas que un RAG no puede responder solo con texto: «me notificaron el 1 de julio, ¿hasta
+cuándo puedo reclamar?». En el modo **Con cuentas**, el modelo busca la regla y llama a calculadoras de
+UIT, días hábiles y aritmética. Las cuentas las hace el código, con los valores oficiales de SUNAT y
+los feriados nacionales; si un dato no está publicado (la UIT 2027), lo dice.
+
+En 12 preguntas con resultado conocido acierta 12, contra 3 del flujo fijo, por $0.002 cada una. Es un
+bucle de unas 100 líneas sobre el function calling de Gemini ([loop.py](backend/app/agent/loop.py)), con
+tope de pasos y sin framework.
+
 ## Seguridad y costo
 
 - **Guardas de entrada:** DNI, RUC, correos y celulares se ocultan antes de llegar a cualquier modelo.
@@ -82,11 +95,13 @@ salvo que se pregunte por ellos, y entonces la respuesta avisa que no rigen. La 
   ya ocultos. Las respuestas con 👎 se descargan para revisarlas y sumarlas al examen.
 - **Tope de gasto:** 20 consultas por IP cada 10 minutos y $1 al día, con una sola instancia.
 - **Sin llaves en el repo:** secretos en Secret Manager y deploy con Workload Identity Federation.
-- **Costo:** ~$0.005 por consulta. Construir y evaluar todo el proyecto costó ~$9.
+- **Costo:** ~$0.005 por consulta. Construir y evaluar todo el proyecto costó ~$10.
 
 ## Decisiones
 
-- **Sin LangGraph.** El flujo es lineal con un reintento; en Python directo se lee y se prueba mejor.
+- **Sin LangChain ni LangGraph.** El flujo es lineal con un reintento y el agente es un bucle corto; en
+  Python directo se leen y se prueban mejor. Convendría LangGraph con varios agentes, aprobaciones
+  humanas o estado que sobreviva entre sesiones.
 - **Un solo servicio en Cloud Run.** La API sirve también el frontend: una URL, sin CORS, escala a cero.
 - **Evaluación propia.** Las métricas son pocas y conviene ver cómo se calculan; el juez es un LLM.
 - **El deploy depende del CI**, y después de publicar corre 5 preguntas reales contra producción
@@ -109,7 +124,7 @@ uv run uvicorn app.api.main:app --port 8077
 ```
 
 **Como herramienta de otro asistente (MCP):** `uv run --group mcp python -m app.mcp_server` expone
-`buscar_normativa`, `obtener_articulo` y `consultar` por stdio, para cualquier cliente MCP.
+`buscar_normativa`, `obtener_articulo`, `calcular_uit`, `sumar_dias_habiles` y `consultar` por stdio, para cualquier cliente MCP.
 
 ## Estructura
 

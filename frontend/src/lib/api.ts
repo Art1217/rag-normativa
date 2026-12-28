@@ -6,7 +6,7 @@ export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ??
   (process.env.NODE_ENV === "development" ? "http://localhost:8077" : "");
 
-export type PresetName = "rapido" | "seguro" | "baseline";
+export type PresetName = "rapido" | "seguro" | "agente" | "baseline";
 
 export type Flags = {
   hybrid_search: boolean;
@@ -19,10 +19,12 @@ export type Flags = {
   small_to_big: boolean;
   ref_graph: boolean;
   guardrails: boolean;
+  agent: boolean;
 };
 
 export type StageName =
   | "guardrails"
+  | "agent"
   | "condense"
   | "query_rewrite"
   | "retrieval"
@@ -73,6 +75,7 @@ export type StageEvent = {
   categoria?: "ok" | "inyeccion" | "fuera_de_tema";
   ocultos?: string[];
   added?: string[];
+  pasos?: { tool: string; resumen: string; ms: number }[];
 };
 
 export type ChatEvent =

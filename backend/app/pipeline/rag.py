@@ -14,6 +14,7 @@ y devuelve un RAGResult (lo usa la evaluación). Un solo camino de código para 
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Generator
 from dataclasses import dataclass, field
@@ -118,6 +119,61 @@ def _ms(t0: float) -> int:
     return int((time.perf_counter() - t0) * 1000)
 
 
+def _agent_events(
+    original: str, question: str, flags: PipelineFlags, trace: dict
+) -> Generator[Event, None, RAGResult]:
+    from app.agent.loop import run_agent
+
+    yield stage("agent", "start")
+    t0 = time.perf_counter()
+    pasos: list[dict] = []
+    gen = run_agent(question)
+    while True:
+        try:
+            ev = next(gen)
+            pasos = ev["pasos"]
+            yield ev
+        except StopIteration as fin:
+            text, fuentes, calculos = fin.value
+            break
+    trace["agent"] = pasos
+    yield stage("agent", "done", ms=_ms(t0), pasos=pasos)
+
+    # Solo las fuentes que la respuesta cita, con su número original.
+    citadas = {int(n) for n in re.findall(r"\[(\d+)\]", text)}
+    usadas = [(n, h) for n, h in enumerate(fuentes.hits, start=1) if n in citadas]
+    yield {"type": "sources", "sources": [source_view(n, h, h.payload["text"]) for n, h in usadas]}
+
+    confidence, revised = None, False
+    if flags.verifier and usadas and NOT_FOUND.lower()[:20] not in text.lower():
+        from app.generation.verifier import verify
+
+        yield stage("verifier", "start")
+        t0 = time.perf_counter()
+        partes = [f"[{n}] {_chunk_block(h)[0]}\n{h.payload['text']}" for n, h in usadas]
+        partes += [f"RESULTADO DE CALCULADORA: {c}" for c in calculos]
+        partes.append(f"DATOS QUE DIO EL USUARIO: {question}")
+        v = verify(question, text, "\n\n".join(partes), NOT_FOUND)
+        trace["verifier"] = {
+            "confidence": v.confidence,
+            "unsupported": v.unsupported,
+            "revised": v.revised,
+        }
+        yield stage("verifier", "done", ms=_ms(t0), **trace["verifier"])
+        text, confidence, revised = v.answer, v.confidence, v.revised
+    yield {"type": "answer", "answer": text, "revised": revised, "confidence": confidence}
+    hits = [h for _, h in usadas]
+    return RAGResult(
+        question=original,
+        answer=text,
+        hits=fuentes.hits,
+        context_hits=hits,
+        context_texts=[h.payload["text"] for h in hits] + calculos,
+        trace=trace,
+        confidence=confidence,
+    )
+
+
 def answer_events(
     question: str,
     flags: PipelineFlags | None = None,
@@ -152,6 +208,9 @@ def answer_events(
         question = _condense(question, history)
         trace["condensed_question"] = question
         yield stage("condense", "done", ms=_ms(t0), question=question)
+
+    if flags.agent:
+        return (yield from _agent_events(original_question, question, flags, trace))
 
     hits = yield from retrieve_steps(question, flags)
     context_hits = hits[: s.top_k_final]

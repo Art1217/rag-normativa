@@ -35,15 +35,17 @@ export function shortNorma(src: Pick<Source, "norma" | "doc_title">): string {
 
 export const PRESET_INFO: Record<PresetName, { label: string; hint: string }> = {
   seguro: { label: "Bien revisado", hint: "Reformula, reordena, revisa y verifica · ~10 s" },
+  agente: { label: "Con cuentas", hint: "Calcula plazos, UIT y montos con los artículos · ~8 s" },
   rapido: { label: "Al toque", hint: "Contexto + reordenamiento · ~3 s" },
   baseline: { label: "Básico", hint: "Búsqueda simple, sin revisión · ~2 s" },
 };
 
-export const PRESET_ORDER: PresetName[] = ["seguro", "rapido", "baseline"];
+export const PRESET_ORDER: PresetName[] = ["seguro", "agente", "rapido", "baseline"];
 
 const STAGE_ORDER: StageName[] = [
   "guardrails",
   "condense",
+  "agent",
   "query_rewrite",
   "retrieval",
   "rerank",
@@ -61,7 +63,7 @@ export function expectedStages(flags: Flags | undefined, hasHistory: boolean): S
         return hasHistory;
       case "retrieval":
       case "generation":
-        return true;
+        return !flags?.agent; // el agente busca y redacta por su cuenta
       default:
         return Boolean(flags?.[s as keyof Flags]);
     }

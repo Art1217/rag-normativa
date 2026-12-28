@@ -1,0 +1,12 @@
+{"question": "¿Cuánto es en soles una multa de 2 UIT del 2026?", "expected": "11000", "article": null}
+{"question": "¿Cuánto valía la UIT en el 2023?", "expected": "4950", "article": null}
+{"question": "¿A cuántas UIT del 2026 equivalen S/ 82,500?", "expected": "15 uit", "article": null}
+{"question": "Me van a cobrar el 10% de una UIT del 2025, ¿cuánto pago?", "expected": "535", "article": null}
+{"question": "¿Cuánto es la UIT del 2027?", "expected": "!5500", "article": null}
+{"question": "SUNAT me notificó una resolución de determinación el 1 de julio de 2026. ¿Hasta qué fecha puedo presentar mi reclamo?", "expected": "3 de agosto", "article": "codigo_tributario:1:137"}
+{"question": "Si un plazo de 15 días hábiles empieza a contarse por una notificación del 6 de abril de 2026, ¿cuándo vence?", "expected": "27 de abril", "article": null}
+{"question": "¿Hasta cuánto puedo vender al año en soles para ser microempresa en el 2026?", "expected": "825000", "article": "tuo_mype:2:5"}
+{"question": "¿Cuál es el tope de ventas anuales en soles de una pequeña empresa en el 2026?", "expected": "9350000", "article": "tuo_mype:2:5"}
+{"question": "En mi microempresa despedí sin causa a un trabajador con 5 años completos y sueldo de S/ 1,500. ¿Cuánto le toca de indemnización?", "expected": "2500", "article": "tuo_mype:2:56"}
+{"question": "¿Qué dice el artículo 43 del Código Tributario?", "expected": "cuatro|4 años", "article": "codigo_tributario:1:43"}
+{"question": "¿Qué porcentaje del sueldo se aporta a la AFP?", "expected": "no encontré", "article": null}

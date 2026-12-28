@@ -51,6 +51,16 @@ uv run python -m app.evaluation.runner guard                                  # 
 Los reportes agregados quedan en `eval/reports/*.json`; el detalle por pregunta en `eval/runs/`
 (no versionado).
 
+## Agente (`agent_set.jsonl`)
+
+12 preguntas que piden una cuenta o un artículo exacto, con el resultado calculado a mano. Se comprueba
+que la respuesta lo contenga y, si aplica, que cite el artículo correcto. Es un set chico y escrito por
+quien hizo el agente: sirve para detectar roturas, no como medida general.
+
+```bash
+uv run python -m app.evaluation.runner agent   # agente contra flujo fijo, ~$0.07
+```
+
 ## Limitaciones conocidas
 
 - **Juez de la misma familia que el generador.** Juez y generador son Gemini, así que hay riesgo de sesgo de auto-preferencia. Las diferencias *entre* configuraciones son más confiables que los valores absolutos.

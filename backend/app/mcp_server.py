@@ -12,12 +12,11 @@ from typing import Literal
 
 from mcp.server.fastmcp import FastMCP
 
+from app.agent import tools
 from app.core.config import PRESETS
 from app.guardrails.checks import mask_pii
-from app.ingestion.curation import curar
 from app.pipeline.rag import answer, source_view
 from app.pipeline.retrieve import retrieve
-from app.retrieval.hybrid import fetch_articles
 
 mcp = FastMCP("normativa-pyme")
 
@@ -36,21 +35,6 @@ Norma = Literal[
     "ley_datos_personales",
     "reglamento_datos_personales",
 ]
-_PREFIJOS: dict[str, str] = {
-    "codigo_tributario": "codigo_tributario:1",
-    "constitucion": "constitucion:0",
-    "ley_mype": "tuo_mype:2",
-    "ley_sst": "ley_29783_sst:0",
-    "reglamento_sst": "ley_29783_sst:1",
-    "ley_teletrabajo": "teletrabajo:0",
-    "reglamento_teletrabajo": "teletrabajo:2",
-    "ley_inspeccion": "inspeccion_trabajo:0",
-    "reglamento_inspeccion": "inspeccion_trabajo:2",
-    "ley_hostigamiento": "hostigamiento_sexual:0",
-    "reglamento_hostigamiento": "hostigamiento_sexual:2",
-    "ley_datos_personales": "datos_personales:0",
-    "reglamento_datos_personales": "datos_personales:1",
-}
 
 
 @mcp.tool()
@@ -69,18 +53,31 @@ def buscar_normativa(consulta: str, cantidad: int = 5) -> list[dict]:
 def obtener_articulo(norma: Norma, numero: str) -> dict:
     """Texto completo de un artículo por su número exacto, p. ej. norma="codigo_tributario",
     numero="43"."""
-    limpio = numero.strip().upper().removeprefix("ARTÍCULO").strip(" .°º")
-    article_id = f"{_PREFIJOS[norma]}:{limpio}"
-    art = fetch_articles([article_id]).get(article_id)
-    if art is None:
-        return {"error": f"No existe el artículo {limpio} en esa norma (o fue derogado)."}
+    hit = tools.articulo(norma, numero)
+    if hit is None:
+        return {"error": f"No existe el artículo {numero} en esa norma (o fue derogado)."}
+    p = hit.payload
     return {
-        **curar(article_id, art["norma"]),
-        "articulo": art["label"],
-        "titulo": art["title"],
-        "texto": art["text"],
-        "pagina": art["page_start"],
+        "norma": p["norma"],
+        "estado": p["estado"],
+        "articulo": p["label"],
+        "titulo": p["title"],
+        "texto": p["text"],
+        "pagina": p["page_start"],
     }
+
+
+@mcp.tool()
+def calcular_uit(anio: int, uits: float | None = None, soles: float | None = None) -> dict:
+    """Valor oficial de la UIT de un año, y conversión de UIT a soles o de soles a UIT."""
+    return tools.calcular_uit(anio, uits, soles)
+
+
+@mcp.tool()
+def sumar_dias_habiles(desde: str, dias: int) -> dict:
+    """Vencimiento de un plazo en días hábiles (Perú), contando desde el día siguiente a la fecha
+    dada (AAAA-MM-DD). Descuenta fines de semana y feriados nacionales."""
+    return tools.sumar_dias_habiles(desde, dias)
 
 
 @mcp.tool()
