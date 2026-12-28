@@ -20,3 +20,4 @@ data/
 eval/runs/
 eval/golden_set.jsonl
 infra/
+docs/

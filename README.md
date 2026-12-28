@@ -9,6 +9,8 @@ tardar unos 10 s: el servicio se apaga cuando nadie lo usa)
 
 ![CI/CD](https://github.com/Art1217/rag-normativa/actions/workflows/ci.yml/badge.svg)
 
+![Una consulta real: busca la regla, calcula el plazo, verifica la respuesta y muestra el artículo citado](docs/demo.gif)
+
 ## Cómo funciona
 
 ```mermaid
