@@ -225,11 +225,11 @@ function Bars({
       {order.map((cfg, i) => {
         const isBest = vals[i] === bestVal;
         return (
-          <div key={cfg} className="grid grid-cols-[minmax(0,150px)_1fr_80px] items-center gap-3 sm:grid-cols-[230px_1fr_90px] sm:gap-4">
+          <div key={cfg} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[230px_1fr_90px] sm:gap-4">
             <span className={`truncate text-sm font-bold sm:text-base ${isBest ? "text-toldo" : ""}`}>{NAMES[cfg] ?? cfg}</span>
-            <div className="h-6 rounded-md bg-[#F3EBDA]">
+            <div className="order-last col-span-2 h-4 rounded-md bg-[#F3EBDA] sm:order-none sm:col-span-1 sm:h-6">
               <div
-                className={`h-6 rounded-md transition-[width] duration-500 ${isBest ? "bg-toldo" : "bg-ink"}`}
+                className={`h-full rounded-md transition-[width] duration-500 ${isBest ? "bg-toldo" : "bg-ink"}`}
                 style={{ width: `${width(vals[i])}%` }}
               />
             </div>

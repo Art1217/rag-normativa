@@ -42,7 +42,7 @@ const PASOS = [
 export function Landing({ askBox, onAsk }: { askBox: ReactNode; onAsk: (q: string) => void }) {
   return (
     <>
-      <section className="mx-auto grid w-full max-w-7xl gap-10 px-4 pt-10 pb-14 sm:px-8 lg:grid-cols-12 lg:gap-8 lg:pt-14">
+      <section className="mx-auto grid w-full max-w-7xl gap-10 overflow-x-clip px-4 pt-10 pb-14 sm:px-8 lg:grid-cols-12 lg:gap-8 lg:pt-14">
         <div className="flex flex-col gap-6 lg:col-span-7">
           <span className="inline-flex items-center gap-2 self-start rounded-full border-2 border-dashed border-toldo bg-card px-3.5 py-1.5 text-sm font-bold text-toldo-dark">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

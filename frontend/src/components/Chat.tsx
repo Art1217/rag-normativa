@@ -218,7 +218,8 @@ export function Chat() {
           ),
         )}
         <div ref={bottomRef} />
-        <div className="sticky bottom-0 bg-paper pt-2 pb-4">{askBox("compact")}</div>
+        {/* En celular va al final: fija taparía media pantalla de la respuesta. */}
+        <div className="bg-paper pt-2 pb-4 sm:sticky sm:bottom-0">{askBox("compact")}</div>
       </section>
 
       <aside className="w-full min-w-0 flex-[1_1_360px] lg:sticky lg:top-6 lg:max-w-[440px]">
@@ -313,7 +314,7 @@ function AnswerCard({
       )}
       {!msg.pending && tags.some((s) => s.nota_vigencia) && (
         <p className="rounded-xl border-2 border-ink bg-letrero px-4 py-3 text-[15px] font-semibold">
-          Ojo con la vigencia: {tags.find((s) => s.nota_vigencia)?.nota_vigencia}
+          {tags.find((s) => s.nota_vigencia)?.nota_vigencia}
         </p>
       )}
       {msg.revised && (
