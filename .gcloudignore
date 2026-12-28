@@ -18,7 +18,8 @@ _aprendizaje/
 .*
 !.gcloudignore
 /*.md
-data/
+data/*
+!data/sources.yaml
 eval/runs/
 eval/golden_set.jsonl
 infra/

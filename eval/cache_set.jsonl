@@ -1,0 +1,36 @@
+{"a": "¿En cuánto tiempo prescribe una deuda con SUNAT?", "b": "¿A los cuántos años prescriben las deudas tributarias con la SUNAT?", "misma": true}
+{"a": "¿Puedo teletrabajar desde otro país?", "b": "¿Se puede hacer teletrabajo desde el extranjero?", "misma": true}
+{"a": "¿Cuántos días de vacaciones tiene un trabajador de microempresa?", "b": "Si trabajo en una microempresa, ¿cuántos días de vacaciones me tocan?", "misma": true}
+{"a": "¿Qué pasa si no entrego comprobante de pago?", "b": "¿Cuál es la sanción por no emitir comprobantes de pago?", "misma": true}
+{"a": "¿Cuál es el plazo para reclamar una resolución de multa?", "b": "¿Cuánto tiempo tengo para presentar una reclamación contra una multa de SUNAT?", "misma": true}
+{"a": "¿Qué es el derecho a la desconexión digital?", "b": "¿En qué consiste la desconexión digital del teletrabajador?", "misma": true}
+{"a": "¿Desde cuántos trabajadores se necesita un comité de seguridad y salud?", "b": "¿Con cuántos trabajadores es obligatorio tener comité de seguridad y salud en el trabajo?", "misma": true}
+{"a": "¿Qué es el hostigamiento sexual laboral?", "b": "¿Cómo define la ley el hostigamiento sexual en el trabajo?", "misma": true}
+{"a": "¿Necesito consentimiento para usar los datos de mis clientes?", "b": "¿Debo pedir permiso a mis clientes para tratar sus datos personales?", "misma": true}
+{"a": "¿Cuántas ventas puede tener una microempresa al año?", "b": "¿Cuál es el límite de ventas anuales de una microempresa?", "misma": true}
+{"a": "¿Puede SUNAFIL entrar a mi local sin avisar?", "b": "¿Los inspectores de SUNAFIL pueden visitar mi empresa sin previo aviso?", "misma": true}
+{"a": "¿Quién paga el internet en el teletrabajo?", "b": "¿El empleador debe pagar el internet del teletrabajador?", "misma": true}
+{"a": "¿Cuál es el plazo para reclamar una resolución de multa?", "b": "¿Cuál es el plazo para apelar una resolución de multa?", "misma": false}
+{"a": "¿Cuántos días de vacaciones tiene un trabajador de microempresa?", "b": "¿Cuántos días de vacaciones tiene un trabajador de pequeña empresa?", "misma": false}
+{"a": "¿Cuántas ventas puede tener una microempresa al año?", "b": "¿Cuántas ventas puede tener una pequeña empresa al año?", "misma": false}
+{"a": "¿Cuál es la multa por una falta leve en SUNAFIL?", "b": "¿Cuál es la multa por una falta grave en SUNAFIL?", "misma": false}
+{"a": "¿En cuánto tiempo prescribe una deuda con SUNAT si presenté la declaración?", "b": "¿En cuánto tiempo prescribe una deuda con SUNAT si no presenté la declaración?", "misma": false}
+{"a": "¿Cuánto es una multa de 2 UIT?", "b": "¿Cuánto es una multa de 3 UIT?", "misma": false}
+{"a": "¿Qué obligaciones tiene el empleador en el teletrabajo?", "b": "¿Qué obligaciones tiene el trabajador en el teletrabajo?", "misma": false}
+{"a": "¿Se necesita comité de seguridad con 15 trabajadores?", "b": "¿Se necesita comité de seguridad con 25 trabajadores?", "misma": false}
+{"a": "¿Puede el empleador revocar el teletrabajo?", "b": "¿Puede el trabajador revocar el teletrabajo?", "misma": false}
+{"a": "¿Un trabajador de microempresa tiene derecho a CTS?", "b": "¿Un trabajador de microempresa tiene derecho a gratificaciones?", "misma": false}
+{"a": "¿Cuándo se interrumpe la prescripción tributaria?", "b": "¿Cuándo se suspende la prescripción tributaria?", "misma": false}
+{"a": "¿Qué plazo hay para responder una solicitud de acceso a datos personales?", "b": "¿Qué plazo hay para responder una solicitud de cancelación de datos personales?", "misma": false}
+{"a": "¿Quién nombra al supervisor de seguridad y salud?", "b": "¿Quién nombra al comité de seguridad y salud?", "misma": false}
+{"a": "¿Es obligatorio emitir comprobante de pago?", "b": "¿No es obligatorio emitir comprobante de pago?", "misma": false}
+{"a": "¿Qué pasa si no tengo registro de accidentes?", "b": "¿Qué pasa si un inspector descubre que no tengo registro de accidentes?", "misma": false}
+{"a": "¿Cómo se fracciona una deuda tributaria?", "b": "¿Qué requisitos piden para fraccionar una deuda tributaria?", "misma": false}
+{"a": "¿Puede SUNAT embargar mi cuenta?", "b": "¿Puede SUNAT embargar mi cuenta si presenté un reclamo?", "misma": false}
+{"a": "¿Qué sanción hay por no denunciar un accidente de trabajo?", "b": "¿En qué plazo se denuncia un accidente de trabajo?", "misma": false}
+{"a": "¿El teletrabajo parcial tiene los mismos derechos?", "b": "¿El teletrabajo total tiene los mismos derechos?", "misma": false}
+{"a": "¿Quién investiga una queja de acoso sexual?", "b": "¿Quién sanciona una queja de acoso sexual?", "misma": false}
+{"a": "¿Puedo rectificar mi declaración jurada?", "b": "¿Se puede corregir una declaración jurada ya presentada a SUNAT?", "misma": true}
+{"a": "¿Dónde se presenta una denuncia por acoso sexual en el trabajo?", "b": "Si me acosan sexualmente en el trabajo, ¿ante quién denuncio?", "misma": true}
+{"a": "¿Cuánto tiempo debo guardar los libros contables?", "b": "¿Por cuántos años hay que conservar los libros de contabilidad?", "misma": true}
+{"a": "¿Qué beneficios tiene el REMYPE?", "b": "¿Para qué me sirve inscribirme en el REMYPE?", "misma": true}

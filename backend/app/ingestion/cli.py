@@ -5,12 +5,15 @@ Uso:
     uv run python -m app.ingestion.cli contextualize [--only doc_id]   # contexto por chunk (LLM)
     uv run python -m app.ingestion.cli index [--recreate] [--only doc_id]
                                                         # JSONL → embeddings → Qdrant
+    uv run python -m app.ingestion.cli reindex [--only doc_id] [--simular] [--forzar] [--aprobar]
+                                                        # descarga y actualiza solo lo que cambió
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 from pathlib import Path
 from statistics import mean
@@ -107,6 +110,7 @@ def cmd_parse(args: argparse.Namespace) -> None:
 
 
 def cmd_index(args: argparse.Namespace) -> None:
+    from app.cache import bump_corpus_version
     from app.ingestion.indexer import ensure_collections, index_articles, index_chunks, qdrant
     from app.llm.vertex import tracker
 
@@ -123,6 +127,7 @@ def cmd_index(args: argparse.Namespace) -> None:
         n = index_chunks(chunks, with_context=with_ctx)
         index_articles(articles)
         print(f"  {src.id:22} {n:5} chunks  {len(articles):4} artículos  ctx={with_ctx}")
+    bump_corpus_version()
     from app.core.config import get_settings
 
     info = qdrant().get_collection(get_settings().qdrant_collection)
@@ -134,6 +139,7 @@ def cmd_curate(args: argparse.Namespace) -> None:
     """Aplica curation.py sobre lo ya indexado: solo cambia metadatos, no recalcula embeddings."""
     from collections import Counter, defaultdict
 
+    from app.cache import bump_corpus_version
     from app.ingestion.indexer import curate_payloads
 
     grupos: dict[tuple, list[str]] = defaultdict(list)
@@ -143,6 +149,7 @@ def cmd_curate(args: argparse.Namespace) -> None:
             grupos[(c["norma"], c["estado"], c["nota_vigencia"])].append(a.article_id)
     for (norma, estado, nota), ids in grupos.items():
         curate_payloads(ids, {"norma": norma, "estado": estado, "nota_vigencia": nota})
+    bump_corpus_version()
     print(Counter({}) + sum((Counter({e: len(i)}) for (_, e, _), i in grupos.items()), Counter()))
 
 
@@ -157,6 +164,20 @@ def cmd_refs(args: argparse.Namespace) -> None:
     graph = build_graph(articles)
     save_graph(graph)
     print(f"{len(graph)} artículos citan a otros; {sum(map(len, graph.values()))} referencias")
+
+
+def cmd_reindex(args: argparse.Namespace) -> None:
+    from app.ingestion.reindex import reindexar
+    from app.llm.vertex import tracker
+
+    fuentes = [s for s in load_sources(Path(args.sources)) if args.only in (None, s.id)]
+    if args.aprobar and not args.only:
+        sys.exit("--aprobar se usa documento por documento: agrega --only")
+    estados = reindexar(fuentes, forzar=args.forzar, simular=args.simular, aprobar=args.aprobar)
+    print(tracker.report())
+    pendientes = [d for d, e in estados.items() if e in ("revision", "error")]
+    if pendientes:
+        sys.exit(f"Necesitan atención: {', '.join(pendientes)}")
 
 
 def main() -> None:
@@ -175,6 +196,12 @@ def main() -> None:
     p_index.add_argument("--recreate", action="store_true", help="borra y recrea las colecciones")
     p_index.add_argument("--only", help="indexar solo este doc_id")
     p_index.set_defaults(func=cmd_index)
+    p_re = sub.add_parser("reindex", help="descarga las fuentes y actualiza solo lo que cambió")
+    p_re.add_argument("--only", help="solo este doc_id")
+    p_re.add_argument("--simular", action="store_true", help="muestra los cambios sin aplicarlos")
+    p_re.add_argument("--forzar", action="store_true", help="compara aunque el PDF sea el mismo")
+    p_re.add_argument("--aprobar", action="store_true", help="publica un cambio ya revisado")
+    p_re.set_defaults(func=cmd_reindex)
     args = parser.parse_args()
     args.func(args)
 

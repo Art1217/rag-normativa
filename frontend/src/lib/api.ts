@@ -23,6 +23,7 @@ export type Flags = {
 };
 
 export type StageName =
+  | "cache"
   | "guardrails"
   | "agent"
   | "condense"
@@ -75,6 +76,8 @@ export type StageEvent = {
   categoria?: "ok" | "inyeccion" | "fuera_de_tema";
   ocultos?: string[];
   added?: string[];
+  hit?: boolean;
+  metodo?: "identica" | "equivalente" | "";
   pasos?: { tool: string; resumen: string; ms: number }[];
 };
 
@@ -82,7 +85,7 @@ export type ChatEvent =
   | StageEvent
   | { type: "sources"; sources: Source[] }
   | { type: "token"; text: string }
-  | { type: "answer"; answer: string; revised: boolean; confidence?: number | null; blocked?: boolean }
+  | { type: "answer"; answer: string; revised: boolean; confidence?: number | null; blocked?: boolean; cached?: boolean }
   | { type: "done"; cost_usd: number; total_ms: number; flags: Flags; trace_id?: string | null }
   | { type: "error"; message: string };
 

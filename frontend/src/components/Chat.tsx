@@ -62,6 +62,7 @@ function flags(on: Partial<Flags>): Flags {
 }
 
 const THINKING: Record<StageName, string> = {
+  cache: "Viendo si ya la respondí antes…",
   guardrails: "Leyendo tu consulta…",
   agent: "Buscando la regla y sacando la cuenta…",
   ref_graph: "Siguiendo los artículos citados…",
@@ -123,8 +124,8 @@ export function Chat() {
           m.revised = ev.revised;
           m.confidence = ev.confidence;
           m.blocked = ev.blocked;
-          // Si se frenó antes de buscar, las etapas que no corrieron no van en la boleta.
-          if (ev.blocked) m.expected = m.expected.filter((s) => m.run.stages[s]);
+          // Si se frenó o ya estaba guardada, las etapas que no corrieron no van en la boleta.
+          if (ev.blocked || ev.cached) m.expected = m.expected.filter((s) => m.run.stages[s]);
           break;
         case "done":
           m.run.costUsd = ev.cost_usd;

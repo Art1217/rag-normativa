@@ -23,7 +23,7 @@ PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectN
 
 gcloud services enable \
   aiplatform.googleapis.com run.googleapis.com storage.googleapis.com \
-  artifactregistry.googleapis.com secretmanager.googleapis.com cloudbuild.googleapis.com \
+  artifactregistry.googleapis.com secretmanager.googleapis.com cloudscheduler.googleapis.com cloudbuild.googleapis.com \
   billingbudgets.googleapis.com discoveryengine.googleapis.com iamcredentials.googleapis.com
 
 # --- Almacenamiento ------------------------------------------------------------------------
@@ -81,6 +81,22 @@ gcloud run deploy rag-normativa --region="$REGION" --image="$IMAGE" \
   --min-instances=0 --max-instances=1 --cpu-boost \
   --set-env-vars="GCP_PROJECT=${PROJECT_ID},QDRANT_URL=${QDRANT_URL},QDRANT_COLLECTION=normativa" \
   --set-secrets="QDRANT_API_KEY=qdrant-api-key:latest"
+
+# --- Reindexación semanal: Cloud Scheduler → Cloud Run Job (misma imagen que la API) --------
+gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$RUNTIME_SA" \
+  --role=roles/storage.objectUser >/dev/null
+gcloud run jobs deploy rag-reindex --region="$REGION" --image="$IMAGE" \
+  --service-account="$RUNTIME_SA" --command=python --args=-m,app.ingestion.cli,reindex \
+  --memory=1Gi --cpu=1 --max-retries=0 --task-timeout=30m \
+  --set-env-vars="GCP_PROJECT=${PROJECT_ID},QDRANT_URL=${QDRANT_URL},QDRANT_COLLECTION=normativa" \
+  --set-secrets="QDRANT_API_KEY=qdrant-api-key:latest"
+gcloud run jobs add-iam-policy-binding rag-reindex --region="$REGION" \
+  --member="serviceAccount:$RUNTIME_SA" --role=roles/run.invoker >/dev/null
+gcloud scheduler jobs describe rag-reindex-semanal --location="$REGION" >/dev/null 2>&1 || \
+  gcloud scheduler jobs create http rag-reindex-semanal --location="$REGION" \
+    --schedule="0 6 * * 1" --time-zone="America/Lima" --http-method=POST \
+    --uri="https://run.googleapis.com/v2/projects/${PROJECT_ID}/locations/${REGION}/jobs/rag-reindex:run" \
+    --oauth-service-account-email="$RUNTIME_SA"
 
 # --- Langfuse (opcional): trazas y votos ----------------------------------------------------
 if [ -n "${LANGFUSE_PUBLIC_KEY:-}" ]; then

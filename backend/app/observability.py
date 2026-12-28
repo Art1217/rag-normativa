@@ -85,6 +85,8 @@ class RequestTrace:
             self.answer = mask_pii(ev["answer"])[0]
             if ev.get("blocked"):
                 self.tags.append("bloqueada")
+            elif ev.get("cached"):
+                self.tags.append("cache")
             elif "no encontré" in self.answer.lower():
                 self.tags.append("no_encontrado")
         elif ev["type"] == "stage" and ev["status"] == "done":

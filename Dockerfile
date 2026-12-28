@@ -26,6 +26,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 # Código y datos que la API necesita, con la misma estructura que el repo.
 COPY backend/app ./app
 COPY eval/reports /app/eval/reports
+# Lista de fuentes: la usa el job semanal de reindexación, que corre con esta misma imagen.
+COPY data/sources.yaml /app/data/sources.yaml
 COPY --from=frontend /src/frontend/out /app/frontend/out
 
 # Usuario sin privilegios.

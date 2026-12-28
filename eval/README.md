@@ -61,6 +61,17 @@ quien hizo el agente: sirve para detectar roturas, no como medida general.
 uv run python -m app.evaluation.runner agent   # agente contra flujo fijo, ~$0.07
 ```
 
+## Caché (`cache_set.jsonl`)
+
+36 pares: 16 paráfrasis que deben reutilizar la respuesta y 20 parecidas que no (negaciones, empleador
+o trabajador, reclamar o apelar, cantidades). También se cruzan entre sí las 92 preguntas del golden set:
+1 se tomó por equivalente a otra (qué pasa si no se cumplen las normas de seguridad, con y sin mención a
+los inspectores).
+
+```bash
+uv run python -m app.evaluation.runner cache   # ~$0.005
+```
+
 ## Limitaciones conocidas
 
 - **Juez de la misma familia que el generador.** Juez y generador son Gemini, así que hay riesgo de sesgo de auto-preferencia. Las diferencias *entre* configuraciones son más confiables que los valores absolutos.

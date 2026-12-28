@@ -84,6 +84,9 @@ jobs:
       - name: Deploy
         run: gcloud run deploy ${SERVICE} --image ${IMAGE}:${GITHUB_SHA} --region ${REGION} --quiet
 
+      - name: Actualizar el job de reindexación
+        run: gcloud run jobs update rag-reindex --image ${IMAGE}:${GITHUB_SHA} --region ${REGION} --quiet
+
       - name: Smoke eval (preguntas reales contra producción)
         run: |
           URL=$(gcloud run services describe ${SERVICE} --region ${REGION} --format='value(status.url)')

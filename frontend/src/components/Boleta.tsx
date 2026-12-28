@@ -17,6 +17,8 @@ export type RunState = {
 
 function lineText(stage: StageName, ev: StageEvent | undefined): string {
   switch (stage) {
+    case "cache":
+      return ev?.hit ? "Ya la tenía respondida y verificada" : "Miré si ya la había respondido";
     case "guardrails":
       return ev?.ocultos?.length
         ? `Tapé tus datos personales (${ev.ocultos.join(", ")})`

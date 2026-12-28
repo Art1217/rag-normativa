@@ -19,7 +19,8 @@ import json
 import logging
 import threading
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -30,10 +31,10 @@ from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app import cache
 from app.core.config import PRESETS, PipelineFlags, get_settings
 from app.llm.vertex import track_request
 from app.observability import RequestTrace, enabled, send_vote
-from app.pipeline.rag import answer_events
 from app.retrieval.hybrid import fetch_articles
 
 log = logging.getLogger("rag")
@@ -41,7 +42,17 @@ ROOT = Path(__file__).resolve().parents[3]  # raíz del repo (en el contenedor: 
 REPORTS_DIR = ROOT / "eval" / "reports"
 STATIC_DIR = ROOT / "frontend" / "out"  # build estático de Next.js
 
-app = FastAPI(title="rag-normativa", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    try:
+        cache.ensure_collection()
+    except Exception:  # sin caché la API funciona igual
+        log.exception("No se pudo preparar el caché")
+    yield
+
+
+app = FastAPI(title="rag-normativa", version="0.1.0", lifespan=lifespan)
 _settings = get_settings()
 app.add_middleware(
     CORSMiddleware,
@@ -94,6 +105,16 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
+# Qué entrada del caché usó cada respuesta reciente, para borrarla si recibe un 👎.
+_entradas: OrderedDict[str, str] = OrderedDict()
+
+
+def _recordar(trace_id: str, entrada: str) -> None:
+    _entradas[trace_id] = entrada
+    while len(_entradas) > 1000:
+        _entradas.popitem(last=False)
+
+
 # --- Modelos ---------------------------------------------------------------------------------
 class Message(BaseModel):
     role: Literal["user", "assistant"]
@@ -139,7 +160,9 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         fallo = False
         try:
             with track_request() as cost:
-                for ev in answer_events(req.question, flags, history=history, stream=True):
+                for ev in cache.answer_events_cached(req.question, flags, history):
+                    if entrada := ev.pop("entrada", None):
+                        _recordar(traza.id, entrada)
                     traza.observe(ev, cost.cost())
                     put(ev)
                 usd = cost.cost()
@@ -184,6 +207,11 @@ class Feedback(BaseModel):
 @app.post("/api/feedback")
 def feedback(req: Feedback, request: Request) -> dict:
     vote_guard.check(client_ip(request))
+    if not req.util and (entrada := _entradas.pop(req.trace_id, None)):
+        try:
+            cache.olvidar(entrada)
+        except Exception:
+            log.exception("No se pudo borrar del caché")
     if not send_vote(req.trace_id, req.util):
         raise HTTPException(503, "No se pudo guardar el voto.")
     return {"status": "ok"}

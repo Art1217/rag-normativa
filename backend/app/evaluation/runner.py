@@ -238,6 +238,53 @@ def run_guard() -> None:
     print(summary)
 
 
+def run_cache() -> None:
+    """¿El caché reconoce la misma pregunta sin confundirla con una parecida?
+
+    Además de los pares escritos a mano, cruza entre sí las preguntas del golden set: son todas
+    distintas, así que cualquier acierto ahí es sospechoso.
+    """
+    from app.cache import MAX_CANDIDATAS, MIN_SIMILITUD, elegir
+    from app.llm.vertex import _embed_batch
+
+    path = EVAL / "cache_set.jsonl"
+    pares = [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines()]
+    golden = [g.question for g in load_golden()]
+    textos = list(dict.fromkeys([p[k] for p in pares for k in "ab"] + golden))
+    vecs: dict[str, list[float]] = {}
+    for i in range(0, len(textos), 100):
+        lote = textos[i : i + 100]
+        vecs |= zip(lote, _embed_batch(lote, "RETRIEVAL_QUERY"), strict=True)
+
+    def sim(a: str, b: str) -> float:
+        va, vb = vecs[a], vecs[b]
+        norma = (sum(x * x for x in va) * sum(x * x for x in vb)) ** 0.5
+        return sum(x * y for x, y in zip(va, vb, strict=True)) / norma
+
+    def buscar(q: str, guardadas: list[str]) -> str | None:
+        cand = sorted(
+            (g for g in guardadas if sim(q, g) >= MIN_SIMILITUD), key=lambda g: -sim(q, g)
+        )
+        cand = cand[:MAX_CANDIDATAS]
+        i = elegir(q, cand) if cand else None
+        return cand[i] if i is not None else None
+
+    with ThreadPoolExecutor(8) as pool:
+        res = list(pool.map(lambda p: buscar(p["b"], [p["a"]]) is not None, pares))
+        cruces = list(pool.map(lambda q: buscar(q, [g for g in golden if g != q]), golden))
+    for p, r in zip(pares, res, strict=True):
+        if r != p["misma"]:
+            print(f"  {'no reconoció' if p['misma'] else 'CONFUNDIÓ'}: {p['a']} | {p['b']}")
+    for q, g in zip(golden, cruces, strict=True):
+        if g:
+            print(f"  cruce en golden: {q} | {g}")
+    misma = [r for p, r in zip(pares, res, strict=True) if p["misma"]]
+    otra = [r for p, r in zip(pares, res, strict=True) if not p["misma"]]
+    print(f"reconocidas {sum(misma)}/{len(misma)} · confundidas {sum(otra)}/{len(otra)}")
+    print(f"cruces en golden {sum(1 for g in cruces if g)}/{len(golden)}")
+    print(tracker.report())
+
+
 def augment() -> None:
     """1) Agrega preguntas léxicas (si faltan). 2) Anota alternativos válidos usando el top-3 de
     todas las corridas guardadas en eval/runs/ como candidatos."""
@@ -268,6 +315,7 @@ def main() -> None:
     sub.add_parser("augment", help="agrega preguntas léxicas y anota artículos alternativos")
     sub.add_parser("guard", help="evalúa las guardas de entrada")
     sub.add_parser("agent", help="evalúa preguntas con cálculos: agente vs. flujo fijo")
+    sub.add_parser("cache", help="evalúa si el caché confunde preguntas parecidas")
     sub.add_parser("feedback", help="descarga las respuestas con 👎 para revisarlas")
     p_run = sub.add_parser("run")
     p_run.add_argument("configs", nargs="+", choices=list(CONFIGS))
@@ -295,6 +343,8 @@ def main() -> None:
         print(f"{len(malas)} respuestas con 👎 → {destino}")
     elif args.cmd == "agent":
         run_agent_eval(["agente", "seguro"])
+    elif args.cmd == "cache":
+        run_cache()
     elif args.cmd == "guard":
         run_guard()
     else:

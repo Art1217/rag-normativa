@@ -43,6 +43,7 @@ export const PRESET_INFO: Record<PresetName, { label: string; hint: string }> = 
 export const PRESET_ORDER: PresetName[] = ["seguro", "agente", "rapido", "baseline"];
 
 const STAGE_ORDER: StageName[] = [
+  "cache",
   "guardrails",
   "condense",
   "agent",
@@ -59,6 +60,8 @@ const STAGE_ORDER: StageName[] = [
 export function expectedStages(flags: Flags | undefined, hasHistory: boolean): StageName[] {
   return STAGE_ORDER.filter((s) => {
     switch (s) {
+      case "cache": // solo se guardan respuestas verificadas y sin conversación previa
+        return Boolean(flags?.verifier) && !flags?.agent && !hasHistory;
       case "condense":
         return hasHistory;
       case "retrieval":

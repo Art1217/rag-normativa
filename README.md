@@ -88,6 +88,26 @@ En 12 preguntas con resultado conocido acierta 12, contra 3 del flujo fijo, por 
 bucle de unas 100 líneas sobre el function calling de Gemini ([loop.py](backend/app/agent/loop.py)), con
 tope de pasos y sin framework.
 
+## Caché que no confunde preguntas
+
+Reutilizar respuestas por similitud es peligroso en un tema legal: «¿prescribe si presenté la
+declaración?» y «¿prescribe si **no** la presenté?» se parecen 0.978 y tienen plazos distintos. Ningún
+umbral las separa de las paráfrasis reales. Por eso los embeddings solo proponen candidatas y un modelo
+ligero confirma que piden lo mismo ([cache.py](backend/app/cache.py)): reconoce 16 de 16 paráfrasis y
+confunde 0 de 20 pares trampa ([cache_set.jsonl](eval/cache_set.jsonl), un set propio y pequeño).
+
+Solo se guardan respuestas verificadas, sin historial ni los datos personales que detectan las guardas.
+Caducan al cambiar las normas o el código, y un 👎 las borra.
+
+## Normas al día
+
+Cada lunes un Cloud Run Job descarga las 8 fuentes y las compara con la copia anterior. Si algo cambió,
+solo se recalculan los fragmentos afectados ([reindex.py](backend/app/ingestion/reindex.py)).
+
+No publica a ciegas: si cambia la estructura del documento, desaparecen artículos o el texto nuevo habla
+de su entrada en vigencia, el cambio queda en revisión, se sigue sirviendo la versión anterior y el job
+termina con error. Publicarlo es una decisión humana: `reindex --only <norma> --aprobar`.
+
 ## Seguridad y costo
 
 - **Guardas de entrada:** DNI, RUC, correos y celulares se ocultan antes de llegar a cualquier modelo.
@@ -106,13 +126,13 @@ tope de pasos y sin framework.
   humanas o estado que sobreviva entre sesiones.
 - **Un solo servicio en Cloud Run.** La API sirve también el frontend: una URL, sin CORS, escala a cero.
 - **Evaluación propia.** Las métricas son pocas y conviene ver cómo se calculan; el juez es un LLM.
-- **El deploy depende del CI**, y después de publicar corre 5 preguntas reales contra producción
+- **El deploy depende del CI**, y después de publicar corre 6 preguntas reales contra producción
   ([smoke.py](eval/smoke.py)).
 
 ## Stack
 
 Python 3.12 (uv) · FastAPI · Gemini 3.5 y 3.1 Flash-Lite, `gemini-embedding-001` y Ranking API en
-Vertex AI · Qdrant Cloud · Next.js 16, TypeScript y Tailwind · Cloud Run · GitHub Actions
+Vertex AI · Qdrant Cloud · Next.js 16, TypeScript y Tailwind · Cloud Run (servicio y job) · Cloud Scheduler · GitHub Actions
 
 ## Correrlo
 
@@ -122,6 +142,7 @@ uv sync
 uv run python -m app.ingestion.cli parse   # PDFs en data/raw → artículos y fragmentos
 uv run python -m app.ingestion.cli contextualize && uv run python -m app.ingestion.cli index
 uv run python -m app.ingestion.cli curate  # vigencia y nombres (repetible, sin costo)
+uv run python -m app.ingestion.cli reindex --simular  # ¿cambió alguna norma?
 uv run uvicorn app.api.main:app --port 8077
 ```
 
