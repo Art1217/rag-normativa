@@ -82,6 +82,17 @@ gcloud run deploy rag-normativa --region="$REGION" --image="$IMAGE" \
   --set-env-vars="GCP_PROJECT=${PROJECT_ID},QDRANT_URL=${QDRANT_URL},QDRANT_COLLECTION=normativa" \
   --set-secrets="QDRANT_API_KEY=qdrant-api-key:latest"
 
+# --- Langfuse (opcional): trazas y votos ----------------------------------------------------
+if [ -n "${LANGFUSE_PUBLIC_KEY:-}" ]; then
+  read -rsp "LANGFUSE_SECRET_KEY: " LANGFUSE_SECRET_KEY && echo
+  printf '%s' "$LANGFUSE_SECRET_KEY" | gcloud secrets create langfuse-secret-key --data-file=- --replication-policy=automatic
+  gcloud secrets add-iam-policy-binding langfuse-secret-key --member="serviceAccount:$RUNTIME_SA" \
+    --role=roles/secretmanager.secretAccessor >/dev/null
+  gcloud run services update rag-normativa --region="$REGION" \
+    --update-secrets="LANGFUSE_SECRET_KEY=langfuse-secret-key:latest" \
+    --update-env-vars="LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY},LANGFUSE_BASE_URL=${LANGFUSE_BASE_URL:-https://us.cloud.langfuse.com}"
+fi
+
 # --- Alerta de presupuesto (requiere ser administrador de la cuenta de facturación) --------
 gcloud billing budgets create --billing-account="$BILLING_ACCOUNT" \
   --display-name="rag-normativa-budget" --budget-amount=10USD \

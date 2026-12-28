@@ -78,6 +78,8 @@ salvo que se pregunte por ellos, y entonces la respuesta avisa que no rigen. La 
 - **Guardas de entrada:** DNI, RUC, correos y celulares se ocultan antes de llegar a cualquier modelo.
   Un clasificador frena inyecciones y temas ajenos: 32 de 32 casos en
   [adversarial_set.jsonl](eval/adversarial_set.jsonl), un set pequeño y propio.
+- **Trazas en Langfuse:** etapas, tiempos, costo y votos 👍/👎 por consulta, sin IP y con esos datos
+  ya ocultos. Las respuestas con 👎 se descargan para revisarlas y sumarlas al examen.
 - **Tope de gasto:** 20 consultas por IP cada 10 minutos y $1 al día, con una sola instancia.
 - **Sin llaves en el repo:** secretos en Secret Manager y deploy con Workload Identity Federation.
 - **Costo:** ~$0.005 por consulta. Construir y evaluar todo el proyecto costó ~$9.

@@ -80,7 +80,7 @@ export type ChatEvent =
   | { type: "sources"; sources: Source[] }
   | { type: "token"; text: string }
   | { type: "answer"; answer: string; revised: boolean; confidence?: number | null; blocked?: boolean }
-  | { type: "done"; cost_usd: number; total_ms: number; flags: Flags }
+  | { type: "done"; cost_usd: number; total_ms: number; flags: Flags; trace_id?: string | null }
   | { type: "error"; message: string };
 
 export type HistoryMessage = { role: "user" | "assistant"; content: string };
@@ -121,6 +121,15 @@ export async function streamChat(
       if (line) onEvent(JSON.parse(line.slice(6)) as ChatEvent);
     }
   }
+}
+
+export async function sendVote(traceId: string, util: boolean): Promise<void> {
+  const res = await fetch(`${API_URL}/api/feedback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ trace_id: traceId, util }),
+  });
+  if (!res.ok) throw new Error("No se pudo guardar el voto");
 }
 
 export type Article = {

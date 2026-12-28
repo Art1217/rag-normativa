@@ -4,6 +4,7 @@ Endpoints:
   GET  /api/health
   GET  /api/presets                 presets de técnicas (rapido / seguro / baseline)
   POST /api/chat                    respuesta en streaming (Server-Sent Events)
+  POST /api/feedback                voto 👍/👎 sobre una respuesta
   GET  /api/articles/{article_id}   artículo completo (al hacer clic en una cita)
   GET  /api/eval/reports            resultados del ablation (página de evaluación)
   GET  /*                           el frontend estático (un solo servicio en Cloud Run)
@@ -31,6 +32,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import PRESETS, PipelineFlags, get_settings
 from app.llm.vertex import track_request
+from app.observability import RequestTrace, enabled, send_vote
 from app.pipeline.rag import answer_events
 from app.retrieval.hybrid import fetch_articles
 
@@ -81,6 +83,7 @@ class _Guard:
 
 
 guard = _Guard()
+vote_guard = _Guard()  # límite aparte: votar no gasta el cupo de preguntas
 
 
 def client_ip(request: Request) -> str:
@@ -132,9 +135,12 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         # sigue vigente de principio a fin.
         t0 = time.perf_counter()
         cost = None
+        traza = RequestTrace(req.question, "a_medida" if req.flags else req.preset or "seguro")
+        fallo = False
         try:
             with track_request() as cost:
                 for ev in answer_events(req.question, flags, history=history, stream=True):
+                    traza.observe(ev, cost.cost())
                     put(ev)
                 usd = cost.cost()
             put(
@@ -143,14 +149,18 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
                     "cost_usd": round(usd, 5),
                     "total_ms": int((time.perf_counter() - t0) * 1000),
                     "flags": flags.model_dump(),
+                    "trace_id": traza.id if enabled() else None,
                 }
             )
         except Exception:  # el cliente recibe un aviso genérico; el detalle queda en los logs
+            fallo = True
             log.exception("Falló la consulta")
             put({"type": "error", "message": "no pude completar la consulta. Intenta de nuevo."})
         finally:
             # También si falló a medias: lo gastado cuenta para el tope diario.
             guard.add_cost(cost.cost() if cost else 0.0)
+            # Antes de cerrar la conexión: Cloud Run quita la CPU cuando el request termina.
+            traza.finish(error=fallo)
             put(None)
 
     threading.Thread(target=worker, daemon=True).start()
@@ -164,6 +174,19 @@ async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+class Feedback(BaseModel):
+    trace_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    util: bool
+
+
+@app.post("/api/feedback")
+def feedback(req: Feedback, request: Request) -> dict:
+    vote_guard.check(client_ip(request))
+    if not send_vote(req.trace_id, req.util):
+        raise HTTPException(503, "No se pudo guardar el voto.")
+    return {"status": "ok"}
 
 
 @app.get("/api/articles/{article_id:path}")

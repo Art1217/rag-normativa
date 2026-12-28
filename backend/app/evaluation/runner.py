@@ -225,6 +225,7 @@ def main() -> None:
     sub.add_parser("testset")
     sub.add_parser("augment", help="agrega preguntas léxicas y anota artículos alternativos")
     sub.add_parser("guard", help="evalúa las guardas de entrada")
+    sub.add_parser("feedback", help="descarga las respuestas con 👎 para revisarlas")
     p_run = sub.add_parser("run")
     p_run.add_argument("configs", nargs="+", choices=list(CONFIGS))
     p_run.add_argument("--retrieval-only", action="store_true")
@@ -238,6 +239,17 @@ def main() -> None:
         print(f"\n{len(items)} preguntas → {GOLDEN}  {by_type}")
     elif args.cmd == "augment":
         augment()
+    elif args.cmd == "feedback":
+        from app.observability import bad_answers
+
+        malas = bad_answers()
+        # En runs/, que git ignora: son preguntas de usuarios reales.
+        destino = EVAL / "runs" / "feedback.jsonl"
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(
+            "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in malas), encoding="utf-8"
+        )
+        print(f"{len(malas)} respuestas con 👎 → {destino}")
     elif args.cmd == "guard":
         run_guard()
     else:

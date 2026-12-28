@@ -19,6 +19,7 @@ import { FuenteTag } from "./FuenteTag";
 import { Landing } from "./Landing";
 import { Sello } from "./Sello";
 import { SourceDrawer } from "./SourceDrawer";
+import { Votos } from "./Votos";
 
 type Assistant = {
   role: "assistant";
@@ -28,6 +29,7 @@ type Assistant = {
   confidence?: number | null;
   revised?: boolean;
   blocked?: boolean;
+  traceId?: string | null;
   error?: string;
   pending: boolean;
 };
@@ -125,6 +127,7 @@ export function Chat() {
           m.run.costUsd = ev.cost_usd;
           m.run.totalMs = ev.total_ms;
           m.run.flags = ev.flags;
+          m.traceId = ev.trace_id;
           m.run.running = null;
           m.pending = false;
           break;
@@ -322,6 +325,7 @@ function AnswerCard({
           El verificador corrigió partes de la respuesta que no tenían sustento en la norma.
         </p>
       )}
+      {!msg.pending && msg.traceId && !msg.blocked && <Votos traceId={msg.traceId} />}
     </article>
   );
 }

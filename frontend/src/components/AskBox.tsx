@@ -99,6 +99,10 @@ export function AskBox({
           </svg>
         </button>
       </div>
+      <p className="text-xs text-muted">
+        Guardamos las preguntas para mejorar el servicio. Ocultamos DNI, RUC, correos y celulares, pero
+        evita escribir nombres u otros datos personales.
+      </p>
     </form>
   );
 }

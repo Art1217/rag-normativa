@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     qdrant_api_key: str = ""
     qdrant_collection: str = "normativa"
 
+    # Langfuse (opcional): sin claves no se envía nada
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_base_url: str = "https://us.cloud.langfuse.com"
+
     # Retrieval
     top_k_retrieve: int = 30
     top_k_final: int = 6
